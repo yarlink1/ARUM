@@ -1,0 +1,2196 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ARUM — Manajemen Keuangan & Toko Online Wewangian</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Chart.js -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- jsPDF & AutoTable untuk Export PDF -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+    <!-- EmailJS SDK (opsional untuk pengiriman OTP nyata ke Gmail) -->
+    <script src="https://cdn.jsdelivr.net/npm/@emailjs/browser@4/dist/email.min.js"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        arum: {
+                            black: '#09090b',
+                            charcoal: '#18181b',
+                            slate: '#27272a',
+                            mist: '#f4f4f5',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #f4f4f5;
+            color: #18181b;
+            font-family: 'Inter', sans-serif;
+        }
+        ::-webkit-scrollbar {
+            width: 6px;
+            height: 6px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #f4f4f5;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #d4d4d8;
+            border-radius: 9999px;
+        }
+        .nav-active {
+            background-color: #18181b;
+            color: #ffffff !important;
+            font-weight: 600;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        .animate-fade {
+            animation: fadeIn 0.25s ease-out;
+        }
+        @media print {
+            aside, .no-print { display: none !important; }
+            main { padding: 0 !important; max-width: 100% !important; }
+        }
+    </style>
+</head>
+<body class="antialiased selection:bg-zinc-900 selection:text-white">
+
+    <!-- ================= TOAST NOTIFICATION ================= -->
+    <div id="toast" class="fixed bottom-5 right-5 z-[90] hidden transition-all duration-300 translate-y-2 opacity-0">
+        <div class="bg-zinc-900 text-white px-4 py-3 rounded-xl shadow-2xl flex items-center gap-3 text-sm font-medium border border-zinc-700">
+            <i id="toast-icon" data-lucide="check-circle" class="w-4 h-4 text-emerald-400 shrink-0"></i>
+            <span id="toast-message">Berhasil</span>
+        </div>
+    </div>
+
+    <!-- ================= MODAL KONFIRMASI UMUM ================= -->
+    <div id="confirm-modal" class="fixed inset-0 z-[80] hidden bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-zinc-200 animate-fade">
+            <div class="flex items-center gap-3 mb-3">
+                <div class="w-10 h-10 rounded-xl bg-rose-50 text-rose-600 flex items-center justify-center shrink-0">
+                    <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+                </div>
+                <h3 id="confirm-title" class="text-base font-bold text-zinc-900">Konfirmasi</h3>
+            </div>
+            <p id="confirm-desc" class="text-sm text-zinc-600 mb-6">Apakah Anda yakin ingin melanjutkan?</p>
+            <div class="flex justify-end gap-2.5">
+                <button id="confirm-cancel" class="px-4 py-2 text-sm font-medium text-zinc-600 bg-zinc-100 hover:bg-zinc-200 rounded-xl transition">Batal</button>
+                <button id="confirm-ok" class="px-4 py-2 text-sm font-semibold text-white bg-rose-600 hover:bg-rose-700 rounded-xl transition">Ya, Lanjutkan</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= MODAL STEP-UP AUTH (KONFIRMASI PASSWORD ULANG) ================= -->
+    <div id="stepup-modal" class="fixed inset-0 z-[85] hidden bg-black/60 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-2xl max-w-sm w-full p-6 shadow-2xl border border-zinc-200 animate-fade">
+            <div class="flex items-center gap-3 mb-3">
+                <div class="w-10 h-10 rounded-xl bg-zinc-900 text-white flex items-center justify-center shrink-0">
+                    <i data-lucide="shield-check" class="w-5 h-5"></i>
+                </div>
+                <div>
+                    <h3 class="text-base font-bold text-zinc-900">Verifikasi Keamanan</h3>
+                    <p id="stepup-action-label" class="text-xs text-zinc-500">Konfirmasi password untuk melanjutkan</p>
+                </div>
+            </div>
+            <form id="stepup-form" onsubmit="handleStepUpSubmit(event)" class="space-y-4 mt-4">
+                <div>
+                    <label class="block text-xs font-semibold text-zinc-700 mb-1">Password Akun ARUM</label>
+                    <input type="password" id="stepup-password" required placeholder="Masukkan password Anda"
+                        class="w-full px-3.5 py-2.5 text-sm border border-zinc-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-zinc-900/20 focus:border-zinc-900">
+                    <p id="stepup-error" class="hidden text-xs text-rose-600 font-medium mt-1.5"></p>
+                </div>
+                <label class="flex items-center gap-2 text-xs text-zinc-600 cursor-pointer select-none">
+                    <input type="checkbox" id="stepup-remember" checked class="rounded border-zinc-300 text-zinc-900 focus:ring-zinc-900">
+                    <span>Ingat verifikasi selama 15 menit</span>
+                </label>
+                <div class="flex justify-end gap-2 pt-1">
+                    <button type="button" onclick="closeStepUpModal()" class="px-4 py-2 text-sm font-medium text-zinc-600 bg-zinc-100 hover:bg-zinc-200 rounded-xl transition">Batal</button>
+                    <button type="submit" class="px-4 py-2 text-sm font-semibold text-white bg-zinc-900 hover:bg-zinc-800 rounded-xl transition">Verifikasi</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- ================= MODAL LUPA PASSWORD / OTP ================= -->
+    <div id="forgot-modal" class="fixed inset-0 z-[85] hidden bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl max-w-md w-full p-6 md:p-7 shadow-2xl border border-zinc-200 animate-fade max-h-[90vh] overflow-y-auto">
+            <div class="flex items-center justify-between mb-5">
+                <div class="flex items-center gap-3">
+                    <div class="w-10 h-10 rounded-xl bg-zinc-900 text-white flex items-center justify-center">
+                        <i data-lucide="key-round" class="w-5 h-5"></i>
+                    </div>
+                    <div>
+                        <h3 id="otp-modal-title" class="text-base font-bold text-zinc-900">Reset Password</h3>
+                        <p class="text-xs text-zinc-500">Verifikasi OTP 6 digit ke Gmail terdaftar</p>
+                    </div>
+                </div>
+                <button onclick="closeForgotModal()" class="p-1.5 text-zinc-400 hover:text-zinc-700 rounded-lg">
+                    <i data-lucide="x" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <!-- Step 1: Konfirmasi Email -->
+            <div id="otp-step-1" class="space-y-4">
+                <div>
+                    <label class="block text-xs font-semibold text-zinc-700 mb-1.5">Email Terdaftar</label>
+                    <input type="email" id="otp-email-input" value="suvianb@gmail.com" placeholder="suvianb@gmail.com"
+                        class="w-full px-3.5 py-2.5 text-sm border border-zinc-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-zinc-900/20 focus:border-zinc-900">
+                    <p id="otp-step1-err" class="hidden text-xs text-rose-600 font-medium mt-1.5"></p>
+                </div>
+                <button type="button" onclick="sendOtpCode()" id="btn-send-otp"
+                    class="w-full py-2.5 bg-zinc-900 hover:bg-zinc-800 text-white text-sm font-semibold rounded-xl transition flex items-center justify-center gap-2">
+                    <i data-lucide="send" class="w-4 h-4"></i>
+                    <span>Kirim Kode OTP ke Gmail</span>
+                </button>
+            </div>
+
+            <!-- Step 2: Masukkan OTP -->
+            <div id="otp-step-2" class="hidden space-y-4">
+                <!-- Kotak Info Simulasi / Status Pengiriman -->
+                <div id="otp-delivery-notice" class="p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs space-y-1.5">
+                    <p class="font-semibold flex items-center gap-1.5"><i data-lucide="info" class="w-4 h-4 shrink-0"></i> <span id="otp-notice-title">Mode Simulasi Lokal</span></p>
+                    <p id="otp-notice-desc">EmailJS belum dikonfigurasi, sehingga kode OTP ditampilkan di sini untuk pengujian lokal.</p>
+                    <p id="otp-sim-code-wrap" class="pt-1 font-mono text-sm font-bold text-zinc-900 bg-white/80 inline-block px-3 py-1 rounded-lg border border-amber-300 tracking-widest">
+                        OTP: <span id="otp-sim-code">000000</span>
+                    </p>
+                </div>
+
+                <div>
+                    <div class="flex justify-between items-center mb-1.5">
+                        <label class="text-xs font-semibold text-zinc-700">Masukkan 6 Digit Kode OTP</label>
+                        <span id="otp-timer" class="text-xs font-mono font-semibold text-emerald-700">05:00</span>
+                    </div>
+                    <input type="text" id="otp-code-input" maxlength="6" placeholder="123456"
+                        class="w-full px-4 py-3 text-center text-xl font-mono font-bold tracking-[0.4em] border border-zinc-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-zinc-900/20 focus:border-zinc-900">
+                    <p id="otp-step2-err" class="hidden text-xs text-rose-600 font-medium mt-1.5"></p>
+                </div>
+
+                <div class="flex gap-2">
+                    <button type="button" onclick="sendOtpCode()" class="px-3.5 py-2.5 text-xs font-semibold text-zinc-600 bg-zinc-100 hover:bg-zinc-200 rounded-xl transition">Kirim Ulang</button>
+                    <button type="button" onclick="verifyOtpCode()" class="flex-1 py-2.5 bg-zinc-900 hover:bg-zinc-800 text-white text-sm font-semibold rounded-xl transition">Verifikasi OTP</button>
+                </div>
+            </div>
+
+            <!-- Step 3: Password Baru -->
+            <div id="otp-step-3" class="hidden space-y-4">
+                <div>
+                    <label class="block text-xs font-semibold text-zinc-700 mb-1.5">Password Baru</label>
+                    <input type="password" id="new-pass-input" oninput="checkPasswordStrength(this.value)" placeholder="Minimal 8 karakter"
+                        class="w-full px-3.5 py-2.5 text-sm border border-zinc-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-zinc-900/20 focus:border-zinc-900">
+                    <!-- Indikator Kekuatan Password -->
+                    <div class="mt-2 space-y-1">
+                        <div class="h-1.5 w-full bg-zinc-100 rounded-full overflow-hidden">
+                            <div id="pass-strength-bar" class="h-full w-0 bg-rose-500 transition-all duration-300"></div>
+                        </div>
+                        <p id="pass-strength-text" class="text-[11px] font-medium text-zinc-500">Kekuatan: -</p>
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-zinc-700 mb-1.5">Konfirmasi Password Baru</label>
+                    <input type="password" id="new-pass-confirm" placeholder="Ulangi password baru"
+                        class="w-full px-3.5 py-2.5 text-sm border border-zinc-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-zinc-900/20 focus:border-zinc-900">
+                    <p id="otp-step3-err" class="hidden text-xs text-rose-600 font-medium mt-1.5"></p>
+                </div>
+                <button type="button" onclick="saveNewPassword()" class="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-xl transition">
+                    Simpan Password Baru
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= HALAMAN LOGIN ================= -->
+    <div id="login-screen" class="min-h-screen flex items-center justify-center p-4 bg-gradient-to-br from-black via-zinc-900 to-zinc-800 relative overflow-hidden">
+        <div class="absolute -top-32 -left-32 w-96 h-96 bg-zinc-700/20 rounded-full blur-3xl pointer-events-none"></div>
+        <div class="absolute -bottom-32 -right-32 w-96 h-96 bg-emerald-500/10 rounded-full blur-3xl pointer-events-none"></div>
+
+        <div class="w-full max-w-md bg-white rounded-3xl shadow-2xl overflow-hidden border border-zinc-800/30 relative z-10 animate-fade">
+            <div class="p-8 md:p-10">
+                <!-- Logo ARUM Inline SVG -->
+                <div class="flex flex-col items-center text-center mb-7">
+                    <div class="w-24 h-24 rounded-2xl overflow-hidden shadow-xl border border-zinc-200 mb-4">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" class="w-full h-full">
+                            <defs>
+                                <linearGradient id="arumBgLogin" x1="0%" y1="0%" x2="100%" y2="100%">
+                                    <stop offset="0%" stop-color="#050505"/>
+                                    <stop offset="55%" stop-color="#232326"/>
+                                    <stop offset="100%" stop-color="#45454a"/>
+                                </linearGradient>
+                            </defs>
+                            <rect width="400" height="400" fill="url(#arumBgLogin)"/>
+                            <text x="200" y="222" text-anchor="middle" fill="#e5e5e7" font-family="Inter, Arial, sans-serif" font-weight="800" font-size="82" letter-spacing="4">ARUM</text>
+                        </svg>
+                    </div>
+                    <h1 class="text-xl font-extrabold text-zinc-900 tracking-tight">ARUM Finance & Store</h1>
+                    <p class="text-xs text-zinc-500 mt-1">Sistem Manajemen Keuangan & Penjualan Online</p>
+                </div>
+
+                <!-- Alert Lockout / Error -->
+                <div id="login-error" class="hidden mb-4 p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium flex items-start gap-2.5">
+                    <i data-lucide="shield-alert" class="w-4 h-4 shrink-0 mt-0.5"></i>
+                    <span id="login-error-text">Email atau password salah.</span>
+                </div>
+
+                <form id="login-form" onsubmit="handleLogin(event)" class="space-y-4">
+                    <div>
+                        <label class="block text-xs font-semibold text-zinc-700 mb-1.5">Email Terdaftar</label>
+                        <div class="relative">
+                            <i data-lucide="mail" class="w-4 h-4 text-zinc-400 absolute left-3.5 top-3"></i>
+                            <input type="email" id="login-email" required placeholder="suvianb@gmail.com"
+                                class="w-full pl-10 pr-4 py-2.5 text-sm bg-zinc-50 border border-zinc-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-zinc-900/20 focus:border-zinc-900 focus:bg-white transition">
+                        </div>
+                    </div>
+
+                    <div>
+                        <div class="flex justify-between items-center mb-1.5">
+                            <label class="block text-xs font-semibold text-zinc-700">Password</label>
+                            <button type="button" onclick="openForgotModal('forgot')" class="text-[11px] font-semibold text-zinc-600 hover:text-zinc-900 hover:underline">Lupa Password?</button>
+                        </div>
+                        <div class="relative">
+                            <i data-lucide="lock" class="w-4 h-4 text-zinc-400 absolute left-3.5 top-3"></i>
+                            <input type="password" id="login-password" required placeholder="Masukkan password"
+                                class="w-full pl-10 pr-10 py-2.5 text-sm bg-zinc-50 border border-zinc-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-zinc-900/20 focus:border-zinc-900 focus:bg-white transition">
+                            <button type="button" onclick="togglePasswordVisibility('login-password','eye-icon')" class="absolute right-3 top-2.5 text-zinc-400 hover:text-zinc-700 p-0.5">
+                                <i id="eye-icon" data-lucide="eye" class="w-4 h-4"></i>
+                            </button>
+                        </div>
+                    </div>
+
+                    <button type="submit" id="login-submit-btn" class="w-full py-3 bg-zinc-900 hover:bg-zinc-800 disabled:bg-zinc-400 text-white text-sm font-semibold rounded-xl shadow-md transition flex items-center justify-center gap-2 mt-2">
+                        <span>Masuk ke Dashboard</span>
+                        <i data-lucide="arrow-right" class="w-4 h-4"></i>
+                    </button>
+                </form>
+
+                <div class="mt-6 pt-4 border-t border-zinc-100 flex items-center justify-center gap-2 text-[11px] text-zinc-400">
+                    <i data-lucide="shield-check" class="w-3.5 h-3.5 text-emerald-600"></i>
+                    <span>Dilindungi SHA-256 Hash • Auto-Lock • OTP Reset</span>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ================= APLIKASI UTAMA ================= -->
+    <div id="app-shell" class="hidden min-h-screen flex flex-col md:flex-row">
+        
+        <!-- Sidebar Desktop & Header Mobile -->
+        <aside class="w-full md:w-64 bg-white border-b md:border-b-0 md:border-r border-zinc-200 flex flex-col shrink-0 sticky top-0 z-30 md:h-screen">
+            <div class="p-4 md:p-5 flex items-center justify-between border-b border-zinc-100">
+                <div class="flex items-center gap-3">
+                    <!-- Logo ARUM Inline SVG (Sidebar & Header Mobile) -->
+                    <div class="w-11 h-11 rounded-xl overflow-hidden shadow-sm border border-zinc-200 shrink-0">
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 400" class="w-full h-full">
+                            <defs>
+                                <linearGradient id="arumBgSide" x1="0%" y1="0%" x2="100%" y2="100%">
+                                    <stop offset="0%" stop-color="#050505"/>
+                                    <stop offset="55%" stop-color="#232326"/>
+                                    <stop offset="100%" stop-color="#45454a"/>
+                                </linearGradient>
+                            </defs>
+                            <rect width="400" height="400" fill="url(#arumBgSide)"/>
+                            <text x="200" y="222" text-anchor="middle" fill="#e5e5e7" font-family="Inter, Arial, sans-serif" font-weight="800" font-size="82" letter-spacing="4">ARUM</text>
+                        </svg>
+                    </div>
+                    <div>
+                        <h1 id="sidebar-store-name" class="text-base font-extrabold text-zinc-900 leading-none tracking-tight">ARUM</h1>
+                        <p class="text-[10px] uppercase tracking-wider text-zinc-500 font-semibold mt-1">Fragrance & Care</p>
+                    </div>
+                </div>
+                <button id="mobile-menu-btn" class="md:hidden p-2 rounded-lg text-zinc-600 hover:bg-zinc-100">
+                    <i data-lucide="menu" class="w-5 h-5"></i>
+                </button>
+            </div>
+
+            <!-- Navigasi Menu -->
+            <nav id="sidebar-nav" class="hidden md:flex flex-col p-3 gap-1 flex-1 overflow-y-auto">
+                <button onclick="switchTab('dashboard')" id="nav-dashboard" class="nav-btn nav-active flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm text-zinc-600 hover:bg-zinc-100 transition w-full text-left">
+                    <i data-lucide="layout-dashboard" class="w-4 h-4"></i>
+                    <span>Dashboard</span>
+                </button>
+                <button onclick="switchTab('produk')" id="nav-produk" class="nav-btn flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm text-zinc-600 hover:bg-zinc-100 transition w-full text-left">
+                    <i data-lucide="flask-conical" class="w-4 h-4"></i>
+                    <span>Produk & HPP</span>
+                </button>
+                <button onclick="switchTab('transaksi')" id="nav-transaksi" class="nav-btn flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm text-zinc-600 hover:bg-zinc-100 transition w-full text-left">
+                    <i data-lucide="shopping-bag" class="w-4 h-4"></i>
+                    <span>Transaksi & Pesanan</span>
+                </button>
+                <button onclick="switchTab('laporan')" id="nav-laporan" class="nav-btn flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm text-zinc-600 hover:bg-zinc-100 transition w-full text-left">
+                    <i data-lucide="file-text" class="w-4 h-4"></i>
+                    <span>Laporan & Ekspor PDF</span>
+                </button>
+                <button onclick="switchTab('pengaturan')" id="nav-pengaturan" class="nav-btn flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-sm text-zinc-600 hover:bg-zinc-100 transition w-full text-left">
+                    <i data-lucide="shield" class="w-4 h-4"></i>
+                    <span>Pengaturan & Keamanan</span>
+                </button>
+
+                <!-- Info User & Logout -->
+                <div class="mt-auto pt-4 border-t border-zinc-100 space-y-2">
+                    <div class="px-3 py-2.5 rounded-xl bg-zinc-50 border border-zinc-200/80">
+                        <div class="flex items-center gap-1.5">
+                            <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+                            <p class="text-[10px] font-bold uppercase tracking-wider text-zinc-500">Sesi Aman</p>
+                        </div>
+                        <p id="active-user-email" class="text-xs font-semibold text-zinc-800 truncate mt-0.5">suvianb@gmail.com</p>
+                    </div>
+                    <button onclick="handleLogout()" class="w-full flex items-center justify-center gap-2 px-3 py-2.5 text-xs font-semibold text-rose-600 bg-rose-50 hover:bg-rose-100 rounded-xl transition">
+                        <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
+                        Kunci / Logout
+                    </button>
+                </div>
+            </nav>
+        </aside>
+
+        <!-- Konten Utama -->
+        <main class="flex-1 p-4 md:p-8 max-w-7xl mx-auto w-full space-y-6">
+
+            <!-- ================= TAB 1: DASHBOARD ================= -->
+            <section id="tab-dashboard" class="tab-content space-y-6 animate-fade">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div>
+                        <h2 class="text-2xl font-extrabold text-zinc-900">Dashboard <span class="brand-name-text">ARUM</span></h2>
+                        <p class="text-sm text-zinc-500">Ringkasan omzet kotor, potongan marketplace, pengeluaran, dan laba bersih.</p>
+                    </div>
+                    <div class="flex gap-2">
+                        <button onclick="switchTab('laporan')" class="inline-flex items-center gap-2 px-3.5 py-2.5 bg-white hover:bg-zinc-50 text-zinc-800 border border-zinc-200 text-xs font-semibold rounded-xl shadow-sm transition">
+                            <i data-lucide="file-down" class="w-4 h-4"></i>
+                            Export PDF
+                        </button>
+                        <button onclick="switchTab('transaksi'); openTxForm('pemasukan');" class="inline-flex items-center gap-2 px-4 py-2.5 bg-zinc-900 hover:bg-zinc-800 text-white text-xs font-semibold rounded-xl shadow-sm transition">
+                            <i data-lucide="plus" class="w-4 h-4"></i>
+                            Catat Pesanan
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 5 Kartu KPI -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+                    <div class="bg-white p-4 rounded-2xl border border-zinc-200 shadow-sm">
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Omzet Kotor</span>
+                            <div class="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-600 flex items-center justify-center"><i data-lucide="banknote" class="w-3.5 h-3.5"></i></div>
+                        </div>
+                        <p id="kpi-omzet" class="text-lg font-extrabold text-zinc-900">Rp 0</p>
+                        <p class="text-[11px] text-zinc-400 mt-0.5">Sebelum potongan admin</p>
+                    </div>
+
+                    <div class="bg-white p-4 rounded-2xl border border-zinc-200 shadow-sm">
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Potongan Admin</span>
+                            <div class="w-7 h-7 rounded-lg bg-amber-50 text-amber-600 flex items-center justify-center"><i data-lucide="percent" class="w-3.5 h-3.5"></i></div>
+                        </div>
+                        <p id="kpi-potongan" class="text-lg font-extrabold text-amber-700">Rp 0</p>
+                        <p class="text-[11px] text-zinc-400 mt-0.5">Marketplace fees</p>
+                    </div>
+
+                    <div class="bg-white p-4 rounded-2xl border border-zinc-200 shadow-sm">
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Pengeluaran</span>
+                            <div class="w-7 h-7 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center"><i data-lucide="trending-down" class="w-3.5 h-3.5"></i></div>
+                        </div>
+                        <p id="kpi-pengeluaran" class="text-lg font-extrabold text-rose-600">Rp 0</p>
+                        <p class="text-[11px] text-zinc-400 mt-0.5">Bahan, kemasan & iklan</p>
+                    </div>
+
+                    <div class="bg-zinc-900 text-white p-4 rounded-2xl shadow-md">
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="text-[11px] font-bold uppercase tracking-wider text-zinc-400">Laba Bersih</span>
+                            <div class="w-7 h-7 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center"><i data-lucide="wallet" class="w-3.5 h-3.5"></i></div>
+                        </div>
+                        <p id="kpi-laba" class="text-lg font-extrabold text-emerald-400">Rp 0</p>
+                        <p class="text-[11px] text-zinc-400 mt-0.5">Keuntungan bersih</p>
+                    </div>
+
+                    <div class="bg-white p-4 rounded-2xl border border-zinc-200 shadow-sm">
+                        <div class="flex items-center justify-between mb-2">
+                            <span class="text-[11px] font-bold uppercase tracking-wider text-zinc-500">Margin Bersih</span>
+                            <div class="w-7 h-7 rounded-lg bg-sky-50 text-sky-600 flex items-center justify-center"><i data-lucide="pie-chart" class="w-3.5 h-3.5"></i></div>
+                        </div>
+                        <p id="kpi-margin" class="text-lg font-extrabold text-zinc-900">0%</p>
+                        <p class="text-[11px] text-zinc-400 mt-0.5">Rasio laba thd omzet</p>
+                    </div>
+                </div>
+
+                <!-- Grafik -->
+                <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                    <div class="lg:col-span-2 bg-white p-5 md:p-6 rounded-2xl border border-zinc-200 shadow-sm">
+                        <div class="flex items-center justify-between mb-4">
+                            <h3 class="font-bold text-zinc-900">Arus Kas Bulanan</h3>
+                            <span class="text-xs font-medium text-zinc-500 bg-zinc-100 px-2.5 py-1 rounded-full">Omzet vs Pengeluaran vs Laba</span>
+                        </div>
+                        <div class="relative h-64 w-full">
+                            <canvas id="cashflowChart"></canvas>
+                        </div>
+                    </div>
+
+                    <div class="bg-white p-5 md:p-6 rounded-2xl border border-zinc-200 shadow-sm flex flex-col">
+                        <div class="flex items-center justify-between mb-4">
+                            <h3 class="font-bold text-zinc-900">Proporsi Platform</h3>
+                            <span class="text-xs text-zinc-400">Omzet</span>
+                        </div>
+                        <div class="relative h-56 w-full flex-1">
+                            <canvas id="platformChart"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 5 Transaksi Terbaru -->
+                <div class="bg-white rounded-2xl border border-zinc-200 shadow-sm overflow-hidden">
+                    <div class="p-5 border-b border-zinc-100 flex items-center justify-between">
+                        <h3 class="font-bold text-zinc-900">5 Transaksi Terbaru</h3>
+                        <button onclick="switchTab('transaksi')" class="text-xs font-semibold text-zinc-700 hover:text-zinc-900 flex items-center gap-1">
+                            Lihat semua <i data-lucide="arrow-right" class="w-3.5 h-3.5"></i>
+                        </button>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left text-sm">
+                            <thead class="bg-zinc-50 text-zinc-500 text-xs uppercase tracking-wider">
+                                <tr>
+                                    <th class="px-5 py-3 font-semibold">Tanggal</th>
+                                    <th class="px-5 py-3 font-semibold">Platform / Kategori</th>
+                                    <th class="px-5 py-3 font-semibold">Keterangan</th>
+                                    <th class="px-5 py-3 font-semibold">Status</th>
+                                    <th class="px-5 py-3 font-semibold text-right">Nominal Bersih</th>
+                                </tr>
+                            </thead>
+                            <tbody id="recent-tx-body" class="divide-y divide-zinc-100"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ================= TAB 2: PRODUK & HPP ================= -->
+            <section id="tab-produk" class="tab-content hidden space-y-6 animate-fade">
+                <div>
+                    <h2 class="text-2xl font-extrabold text-zinc-900">Katalog Produk & Kalkulator HPP</h2>
+                    <p class="text-sm text-zinc-500">Hitung biaya bahan baku, kemasan, tenaga kerja, dan rekomendasi harga jual marketplace.</p>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                    <div class="lg:col-span-7 bg-white p-5 md:p-6 rounded-2xl border border-zinc-200 shadow-sm space-y-5">
+                        <div class="flex items-center justify-between border-b border-zinc-100 pb-3">
+                            <h3 id="hpp-form-title" class="font-bold text-zinc-900">Tambah Produk & Hitung HPP</h3>
+                            <button type="button" onclick="resetHppForm()" class="text-xs font-medium text-zinc-500 hover:text-zinc-900">Reset Form</button>
+                        </div>
+
+                        <input type="hidden" id="hpp-edit-id" value="">
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-xs font-semibold text-zinc-600 mb-1">Nama Produk</label>
+                                <input type="text" id="hpp-nama" placeholder="Pewangi Sepatu ARUM" class="w-full px-3.5 py-2 text-sm border border-zinc-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-zinc-900/20">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-zinc-600 mb-1">Varian Aroma</label>
+                                <input type="text" id="hpp-varian" placeholder="Coffee, Vanilla, Mint" class="w-full px-3.5 py-2 text-sm border border-zinc-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-zinc-900/20">
+                            </div>
+                        </div>
+
+                        <div class="space-y-2">
+                            <div class="flex items-center justify-between">
+                                <label class="text-xs font-semibold text-zinc-600">Daftar Bahan Baku (per pcs)</label>
+                                <button type="button" onclick="addIngredientRow()" class="text-xs font-semibold text-zinc-800 hover:text-black flex items-center gap-1">
+                                    <i data-lucide="plus-circle" class="w-3.5 h-3.5"></i> Tambah Bahan
+                                </button>
+                            </div>
+                            <div id="ingredient-list" class="space-y-2"></div>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-3 border-t border-zinc-100">
+                            <div>
+                                <label class="block text-xs font-semibold text-zinc-600 mb-1">Tenaga Kerja / Produksi (Rp)</label>
+                                <input type="number" id="hpp-tenaga" value="2000" min="0" oninput="calculateHppLive()" class="w-full px-3.5 py-2 text-sm border border-zinc-200 rounded-xl">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-zinc-600 mb-1">Target Margin Bersih (%)</label>
+                                <input type="number" id="hpp-margin" value="40" min="0" max="85" oninput="calculateHppLive()" class="w-full px-3.5 py-2 text-sm border border-zinc-200 rounded-xl">
+                            </div>
+                        </div>
+
+                        <div class="bg-zinc-50 p-4 rounded-xl border border-zinc-200 space-y-3">
+                            <p class="text-xs font-semibold text-zinc-700">Simulasi Biaya Admin Marketplace (%)</p>
+                            <div class="grid grid-cols-3 gap-3">
+                                <div>
+                                    <label class="block text-[11px] font-medium text-orange-600 mb-1">Shopee (%)</label>
+                                    <input type="number" id="sim-shopee" value="10" min="0" max="50" step="0.5" oninput="calculateHppLive()" class="w-full px-2.5 py-1.5 text-sm bg-white border border-zinc-200 rounded-lg">
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] font-medium text-zinc-800 mb-1">TikTok Shop (%)</label>
+                                    <input type="number" id="sim-tiktok" value="11" min="0" max="50" step="0.5" oninput="calculateHppLive()" class="w-full px-2.5 py-1.5 text-sm bg-white border border-zinc-200 rounded-lg">
+                                </div>
+                                <div>
+                                    <label class="block text-[11px] font-medium text-emerald-600 mb-1">Tokopedia (%)</label>
+                                    <input type="number" id="sim-tokopedia" value="9" min="0" max="50" step="0.5" oninput="calculateHppLive()" class="w-full px-2.5 py-1.5 text-sm bg-white border border-zinc-200 rounded-lg">
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="bg-zinc-900 text-white rounded-2xl p-4 space-y-3">
+                            <div class="flex justify-between items-center border-b border-zinc-700 pb-2">
+                                <span class="text-sm font-semibold text-zinc-300">Total HPP per Unit</span>
+                                <span id="live-hpp" class="text-lg font-extrabold text-white">Rp 0</span>
+                            </div>
+                            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
+                                <div class="bg-zinc-800 p-3 rounded-xl">
+                                    <span class="font-semibold text-orange-400 block mb-0.5">Shopee</span>
+                                    <span id="live-harga-shopee" class="text-sm font-bold text-white block">Rp 0</span>
+                                    <span id="live-laba-shopee" class="text-[11px] text-emerald-400">Laba: Rp 0</span>
+                                </div>
+                                <div class="bg-zinc-800 p-3 rounded-xl">
+                                    <span class="font-semibold text-zinc-300 block mb-0.5">TikTok Shop</span>
+                                    <span id="live-harga-tiktok" class="text-sm font-bold text-white block">Rp 0</span>
+                                    <span id="live-laba-tiktok" class="text-[11px] text-emerald-400">Laba: Rp 0</span>
+                                </div>
+                                <div class="bg-zinc-800 p-3 rounded-xl">
+                                    <span class="font-semibold text-emerald-400 block mb-0.5">Tokopedia</span>
+                                    <span id="live-harga-tokopedia" class="text-sm font-bold text-white block">Rp 0</span>
+                                    <span id="live-laba-tokopedia" class="text-[11px] text-emerald-400">Laba: Rp 0</span>
+                                </div>
+                            </div>
+                        </div>
+
+                        <button type="button" id="hpp-save-btn" onclick="saveProduct()" class="w-full py-2.5 bg-zinc-900 hover:bg-zinc-800 text-white text-sm font-semibold rounded-xl shadow-sm transition">
+                            Simpan Produk ke Katalog
+                        </button>
+                    </div>
+
+                    <div class="lg:col-span-5 space-y-4">
+                        <div class="flex items-center justify-between">
+                            <h3 class="font-bold text-zinc-900">Katalog Produk ARUM</h3>
+                            <span id="product-count" class="text-xs font-semibold bg-zinc-200 text-zinc-800 px-2.5 py-1 rounded-full">0 produk</span>
+                        </div>
+                        <div id="product-list" class="space-y-3 max-h-[750px] overflow-y-auto pr-1"></div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ================= TAB 3: TRANSAKSI ================= -->
+            <section id="tab-transaksi" class="tab-content hidden space-y-6 animate-fade">
+                <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+                    <div>
+                        <h2 class="text-2xl font-extrabold text-zinc-900">Transaksi & Pesanan Online</h2>
+                        <p class="text-sm text-zinc-500">Catat penjualan Shopee, TikTok Shop, Tokopedia, WA, serta biaya operasional.</p>
+                    </div>
+                    <div class="flex gap-2">
+                        <button onclick="openTxForm('pemasukan')" class="px-4 py-2 text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl transition flex items-center gap-1.5">
+                            <i data-lucide="plus" class="w-4 h-4"></i> Penjualan
+                        </button>
+                        <button onclick="openTxForm('pengeluaran')" class="px-4 py-2 text-xs font-semibold bg-rose-600 hover:bg-rose-700 text-white rounded-xl transition flex items-center gap-1.5">
+                            <i data-lucide="minus" class="w-4 h-4"></i> Pengeluaran
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Form Input / Edit Transaksi -->
+                <div class="bg-white p-5 md:p-6 rounded-2xl border border-zinc-200 shadow-sm">
+                    <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+                        <div class="flex gap-1.5 bg-zinc-100 p-1 rounded-xl">
+                            <button type="button" id="tx-btn-in" onclick="openTxForm('pemasukan')" class="px-4 py-1.5 text-xs font-semibold rounded-lg bg-white text-emerald-700 shadow-sm transition">Pemasukan (Pesanan)</button>
+                            <button type="button" id="tx-btn-out" onclick="openTxForm('pengeluaran')" class="px-4 py-1.5 text-xs font-semibold rounded-lg text-zinc-500 transition">Pengeluaran</button>
+                        </div>
+                        <button type="button" id="tx-cancel-edit" onclick="resetTxForm()" class="hidden text-xs font-semibold text-rose-600 hover:underline">Batal Edit</button>
+                    </div>
+
+                    <form id="tx-form" onsubmit="submitTransaction(event)" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                        <input type="hidden" id="tx-edit-id" value="">
+                        <input type="hidden" id="tx-tipe" value="pemasukan">
+
+                        <div>
+                            <label class="block text-xs font-semibold text-zinc-600 mb-1">Tanggal</label>
+                            <input type="date" id="tx-tanggal" required class="w-full px-3 py-2 text-sm border border-zinc-200 rounded-xl">
+                        </div>
+
+                        <div class="tx-in-field">
+                            <label class="block text-xs font-semibold text-zinc-600 mb-1">Produk</label>
+                            <select id="tx-produk" onchange="autoCalcTx()" class="w-full px-3 py-2 text-sm border border-zinc-200 rounded-xl bg-white"></select>
+                        </div>
+
+                        <div class="tx-in-field">
+                            <label class="block text-xs font-semibold text-zinc-600 mb-1">Varian Aroma</label>
+                            <input type="text" id="tx-varian" placeholder="Misal: Coffee / Vanilla" class="w-full px-3 py-2 text-sm border border-zinc-200 rounded-xl">
+                        </div>
+
+                        <div class="tx-in-field">
+                            <label class="block text-xs font-semibold text-zinc-600 mb-1">Jumlah (pcs)</label>
+                            <input type="number" id="tx-qty" value="1" min="1" oninput="autoCalcTx()" class="w-full px-3 py-2 text-sm border border-zinc-200 rounded-xl">
+                        </div>
+
+                        <div class="tx-in-field">
+                            <label class="block text-xs font-semibold text-zinc-600 mb-1">Platform</label>
+                            <select id="tx-platform" onchange="autoCalcTx()" class="w-full px-3 py-2 text-sm border border-zinc-200 rounded-xl bg-white">
+                                <option value="Shopee">Shopee</option>
+                                <option value="TikTok Shop">TikTok Shop</option>
+                                <option value="Tokopedia">Tokopedia</option>
+                                <option value="Direct WA">Direct WA</option>
+                            </select>
+                        </div>
+
+                        <div class="tx-in-field">
+                            <label class="block text-xs font-semibold text-zinc-600 mb-1">Status Pesanan</label>
+                            <select id="tx-status" class="w-full px-3 py-2 text-sm border border-zinc-200 rounded-xl bg-white">
+                                <option value="Selesai">Selesai</option>
+                                <option value="Dikirim">Dikirim</option>
+                                <option value="Diproses">Diproses</option>
+                                <option value="Batal">Batal</option>
+                            </select>
+                        </div>
+
+                        <div class="tx-out-field hidden">
+                            <label class="block text-xs font-semibold text-zinc-600 mb-1">Kategori Pengeluaran</label>
+                            <select id="tx-kategori" class="w-full px-3 py-2 text-sm border border-zinc-200 rounded-xl bg-white">
+                                <option value="Bahan Baku">Bahan Baku</option>
+                                <option value="Kemasan">Kemasan</option>
+                                <option value="Iklan Ads">Iklan Ads</option>
+                                <option value="Operasional">Operasional</option>
+                                <option value="Lainnya">Lainnya</option>
+                            </select>
+                        </div>
+
+                        <div>
+                            <label id="tx-nominal-label" class="block text-xs font-semibold text-zinc-600 mb-1">Total Harga Kotor (Rp)</label>
+                            <input type="number" id="tx-nominal" required min="0" oninput="if(document.getElementById('tx-tipe').value==='pemasukan') autoCalcPotonganOnly()" class="w-full px-3 py-2 text-sm border border-zinc-200 rounded-xl">
+                        </div>
+
+                        <div class="tx-in-field">
+                            <label class="block text-xs font-semibold text-zinc-600 mb-1">Potongan Admin (Rp)</label>
+                            <input type="number" id="tx-potongan" value="0" min="0" class="w-full px-3 py-2 text-sm border border-zinc-200 rounded-xl">
+                        </div>
+
+                        <div class="sm:col-span-2 lg:col-span-3">
+                            <label class="block text-xs font-semibold text-zinc-600 mb-1">Catatan</label>
+                            <input type="text" id="tx-catatan" placeholder="No. pesanan / keterangan" class="w-full px-3 py-2 text-sm border border-zinc-200 rounded-xl">
+                        </div>
+
+                        <div class="flex items-end">
+                            <button type="submit" id="tx-submit-btn" class="w-full py-2.5 bg-zinc-900 hover:bg-zinc-800 text-white text-sm font-semibold rounded-xl shadow-sm transition">
+                                Simpan Transaksi
+                            </button>
+                        </div>
+                    </form>
+                </div>
+
+                <!-- Filter & Tabel Transaksi -->
+                <div class="bg-white rounded-2xl border border-zinc-200 shadow-sm overflow-hidden">
+                    <div class="p-4 border-b border-zinc-100 flex flex-col lg:flex-row gap-3 justify-between">
+                        <div class="relative flex-1 max-w-sm">
+                            <i data-lucide="search" class="w-4 h-4 text-zinc-400 absolute left-3 top-2.5"></i>
+                            <input type="text" id="tx-search" oninput="renderTransactions()" placeholder="Cari produk, varian, catatan..." class="w-full pl-9 pr-3 py-2 text-sm border border-zinc-200 rounded-xl">
+                        </div>
+                        <div class="flex flex-wrap gap-2">
+                            <select id="tx-filter-tipe" onchange="renderTransactions()" class="px-3 py-2 text-xs font-medium border border-zinc-200 rounded-xl bg-white">
+                                <option value="semua">Semua Jenis</option>
+                                <option value="pemasukan">Pemasukan</option>
+                                <option value="pengeluaran">Pengeluaran</option>
+                            </select>
+                            <select id="tx-filter-platform" onchange="renderTransactions()" class="px-3 py-2 text-xs font-medium border border-zinc-200 rounded-xl bg-white">
+                                <option value="semua">Semua Platform</option>
+                                <option value="Shopee">Shopee</option>
+                                <option value="TikTok Shop">TikTok Shop</option>
+                                <option value="Tokopedia">Tokopedia</option>
+                                <option value="Direct WA">Direct WA</option>
+                            </select>
+                            <select id="tx-filter-status" onchange="renderTransactions()" class="px-3 py-2 text-xs font-medium border border-zinc-200 rounded-xl bg-white">
+                                <option value="semua">Semua Status</option>
+                                <option value="Selesai">Selesai</option>
+                                <option value="Dikirim">Dikirim</option>
+                                <option value="Diproses">Diproses</option>
+                                <option value="Batal">Batal</option>
+                            </select>
+                            <input type="month" id="tx-filter-month" onchange="renderTransactions()" class="px-3 py-2 text-xs font-medium border border-zinc-200 rounded-xl bg-white">
+                        </div>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left text-sm">
+                            <thead class="bg-zinc-50 text-zinc-500 text-xs uppercase tracking-wider border-b border-zinc-100">
+                                <tr>
+                                    <th class="px-4 py-3 font-semibold">Tanggal</th>
+                                    <th class="px-4 py-3 font-semibold">Platform / Kategori</th>
+                                    <th class="px-4 py-3 font-semibold">Detail</th>
+                                    <th class="px-4 py-3 font-semibold">Status</th>
+                                    <th class="px-4 py-3 font-semibold text-right">Potongan</th>
+                                    <th class="px-4 py-3 font-semibold text-right">Bersih</th>
+                                    <th class="px-4 py-3 font-semibold text-center">Aksi</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tx-table-body" class="divide-y divide-zinc-100"></tbody>
+                        </table>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ================= TAB 4: LAPORAN & EKSPOR PDF ================= -->
+            <section id="tab-laporan" class="tab-content hidden space-y-6 animate-fade">
+                <div class="flex flex-col md:flex-row md:items-center justify-between gap-4">
+                    <div>
+                        <h2 class="text-2xl font-extrabold text-zinc-900">Laporan Keuangan & Ekspor PDF</h2>
+                        <p class="text-sm text-zinc-500">Pilih periode bulanan atau tahunan, lalu unduh laporan resmi berlogo ARUM dalam format PDF.</p>
+                    </div>
+                </div>
+
+                <!-- Panel Kontrol Filter & Export PDF -->
+                <div class="bg-white p-5 rounded-2xl border border-zinc-200 shadow-sm flex flex-col lg:flex-row items-stretch lg:items-end gap-4 no-print">
+                    <div class="flex-1 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        <div>
+                            <label class="block text-xs font-semibold text-zinc-600 mb-1">Jenis Laporan</label>
+                            <select id="rep-type" onchange="toggleReportPeriodInputs(); renderLaporan();" class="w-full px-3 py-2.5 text-sm font-medium border border-zinc-200 rounded-xl bg-white">
+                                <option value="bulanan">Laporan Bulanan</option>
+                                <option value="tahunan">Laporan Tahunan</option>
+                            </select>
+                        </div>
+                        <div id="rep-month-wrap">
+                            <label class="block text-xs font-semibold text-zinc-600 mb-1">Bulan</label>
+                            <select id="rep-month" onchange="renderLaporan()" class="w-full px-3 py-2.5 text-sm font-medium border border-zinc-200 rounded-xl bg-white">
+                                <option value="01">Januari</option>
+                                <option value="02">Februari</option>
+                                <option value="03">Maret</option>
+                                <option value="04">April</option>
+                                <option value="05">Mei</option>
+                                <option value="06">Juni</option>
+                                <option value="07">Juli</option>
+                                <option value="08">Agustus</option>
+                                <option value="09">September</option>
+                                <option value="10">Oktober</option>
+                                <option value="11">November</option>
+                                <option value="12" selected>Desember</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-semibold text-zinc-600 mb-1">Tahun</label>
+                            <select id="rep-year" onchange="renderLaporan()" class="w-full px-3 py-2.5 text-sm font-medium border border-zinc-200 rounded-xl bg-white">
+                                <option value="2025">2025</option>
+                                <option value="2026" selected>2026</option>
+                                <option value="2027">2027</option>
+                                <option value="2028">2028</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="flex flex-wrap gap-2">
+                        <button onclick="exportReportPDF()" id="btn-export-pdf" class="px-5 py-2.5 bg-zinc-900 hover:bg-zinc-800 text-white text-sm font-semibold rounded-xl shadow-sm transition flex items-center gap-2">
+                            <i data-lucide="file-down" class="w-4 h-4"></i>
+                            <span id="btn-export-pdf-text">Export PDF Laporan Bulanan</span>
+                        </button>
+                        <button onclick="window.print()" class="px-4 py-2.5 bg-zinc-100 hover:bg-zinc-200 text-zinc-700 text-sm font-semibold rounded-xl transition flex items-center gap-1.5">
+                            <i data-lucide="printer" class="w-4 h-4"></i>
+                            Cetak
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Ringkasan KPI Periode -->
+                <div class="grid grid-cols-2 lg:grid-cols-5 gap-3">
+                    <div class="bg-white p-4 rounded-2xl border border-zinc-200"><span class="text-[11px] font-bold text-zinc-500 uppercase">Omzet Kotor</span><p id="lap-kpi-kotor" class="text-base font-extrabold text-zinc-900 mt-1">Rp 0</p></div>
+                    <div class="bg-white p-4 rounded-2xl border border-zinc-200"><span class="text-[11px] font-bold text-zinc-500 uppercase">Potongan Admin</span><p id="lap-kpi-pot" class="text-base font-extrabold text-amber-700 mt-1">Rp 0</p></div>
+                    <div class="bg-white p-4 rounded-2xl border border-zinc-200"><span class="text-[11px] font-bold text-zinc-500 uppercase">Pengeluaran</span><p id="lap-kpi-out" class="text-base font-extrabold text-rose-600 mt-1">Rp 0</p></div>
+                    <div class="bg-zinc-900 text-white p-4 rounded-2xl"><span class="text-[11px] font-bold text-zinc-400 uppercase">Laba Bersih</span><p id="lap-kpi-laba" class="text-base font-extrabold text-emerald-400 mt-1">Rp 0</p></div>
+                    <div class="bg-white p-4 rounded-2xl border border-zinc-200"><span class="text-[11px] font-bold text-zinc-500 uppercase">Margin Bersih</span><p id="lap-kpi-margin" class="text-base font-extrabold text-zinc-900 mt-1">0%</p></div>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                    <!-- Laba Rugi -->
+                    <div class="lg:col-span-5 bg-white p-6 rounded-2xl border border-zinc-200 shadow-sm space-y-4">
+                        <h3 class="font-bold text-zinc-900 border-b border-zinc-100 pb-3">Struktur Laba Rugi</h3>
+                        <div class="space-y-3 text-sm">
+                            <div class="flex justify-between"><span class="text-zinc-600">Pendapatan Kotor</span><span id="lap-kotor" class="font-semibold text-zinc-900">Rp 0</span></div>
+                            <div class="flex justify-between"><span class="text-zinc-600">(-) Potongan Marketplace</span><span id="lap-potongan" class="font-semibold text-amber-600">Rp 0</span></div>
+                            <div class="flex justify-between pt-2 border-t border-zinc-100 font-semibold"><span class="text-zinc-800">Pendapatan Bersih</span><span id="lap-bersih" class="text-emerald-700">Rp 0</span></div>
+                            <div class="flex justify-between pt-2"><span class="text-zinc-600">(-) Bahan Baku & Kemasan</span><span id="lap-bahan" class="font-semibold text-rose-600">Rp 0</span></div>
+                            <div class="flex justify-between"><span class="text-zinc-600">(-) Operasional & Iklan</span><span id="lap-ops" class="font-semibold text-rose-600">Rp 0</span></div>
+                            <div class="flex justify-between pt-3 border-t-2 border-zinc-900 text-base font-extrabold"><span class="text-zinc-900">Laba Bersih</span><span id="lap-laba" class="text-emerald-700">Rp 0</span></div>
+                        </div>
+                    </div>
+
+                    <!-- Perbandingan Per Platform -->
+                    <div class="lg:col-span-7 bg-white p-6 rounded-2xl border border-zinc-200 shadow-sm space-y-4">
+                        <h3 class="font-bold text-zinc-900 border-b border-zinc-100 pb-3">Performa per Kanal Penjualan</h3>
+                        <div class="overflow-x-auto">
+                            <table class="w-full text-left text-sm">
+                                <thead class="bg-zinc-50 text-zinc-500 text-xs uppercase">
+                                    <tr>
+                                        <th class="px-3 py-2.5 font-semibold">Platform</th>
+                                        <th class="px-3 py-2.5 font-semibold text-center">Terjual</th>
+                                        <th class="px-3 py-2.5 font-semibold text-right">Omzet Kotor</th>
+                                        <th class="px-3 py-2.5 font-semibold text-right">Potongan</th>
+                                        <th class="px-3 py-2.5 font-semibold text-right">Bersih</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="platform-report-body" class="divide-y divide-zinc-100"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ================= TAB 5: PENGATURAN & KEAMANAN ================= -->
+            <section id="tab-pengaturan" class="tab-content hidden space-y-6 animate-fade">
+                <div>
+                    <h2 class="text-2xl font-extrabold text-zinc-900">Pengaturan & Keamanan Ekstra</h2>
+                    <p class="text-sm text-zinc-500">Kelola identitas toko, biaya admin, auto-lock, integrasi EmailJS OTP, ganti password, dan audit log.</p>
+                </div>
+
+                <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                    <!-- Identitas & Biaya Admin -->
+                    <div class="bg-white p-6 rounded-2xl border border-zinc-200 shadow-sm space-y-4">
+                        <h3 class="font-bold text-zinc-900 border-b border-zinc-100 pb-3 flex items-center gap-2">
+                            <i data-lucide="store" class="w-4 h-4"></i> Identitas & Biaya Admin Default
+                        </h3>
+                        <div>
+                            <label class="block text-xs font-semibold text-zinc-600 mb-1">Nama Toko / Brand</label>
+                            <input type="text" id="set-store-name" class="w-full px-3.5 py-2 text-sm border border-zinc-200 rounded-xl">
+                        </div>
+                        <div class="grid grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-xs font-semibold text-orange-600 mb-1">Admin Shopee (%)</label>
+                                <input type="number" id="set-shopee" step="0.5" min="0" max="50" class="w-full px-3.5 py-2 text-sm border border-zinc-200 rounded-xl">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-zinc-800 mb-1">Admin TikTok Shop (%)</label>
+                                <input type="number" id="set-tiktok" step="0.5" min="0" max="50" class="w-full px-3.5 py-2 text-sm border border-zinc-200 rounded-xl">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-emerald-600 mb-1">Admin Tokopedia (%)</label>
+                                <input type="number" id="set-tokopedia" step="0.5" min="0" max="50" class="w-full px-3.5 py-2 text-sm border border-zinc-200 rounded-xl">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-sky-600 mb-1">Admin Direct WA (%)</label>
+                                <input type="number" id="set-wa" step="0.5" min="0" max="50" class="w-full px-3.5 py-2 text-sm border border-zinc-200 rounded-xl">
+                            </div>
+                        </div>
+                        <button onclick="saveSettings()" class="w-full py-2.5 bg-zinc-900 hover:bg-zinc-800 text-white text-sm font-semibold rounded-xl transition">
+                            Simpan Pengaturan Toko
+                        </button>
+                    </div>
+
+                    <!-- Pengaturan Keamanan & Ganti Password -->
+                    <div class="bg-white p-6 rounded-2xl border border-zinc-200 shadow-sm space-y-4">
+                        <h3 class="font-bold text-zinc-900 border-b border-zinc-100 pb-3 flex items-center gap-2">
+                            <i data-lucide="shield-check" class="w-4 h-4 text-emerald-600"></i> Keamanan Sesi & Password
+                        </h3>
+                        <label class="flex items-center justify-between p-3 rounded-xl bg-zinc-50 border border-zinc-200 cursor-pointer">
+                            <div>
+                                <p class="text-sm font-semibold text-zinc-800">Auto-Lock Layar (10 Menit)</p>
+                                <p class="text-xs text-zinc-500">Kunci otomatis jika tidak ada aktivitas</p>
+                            </div>
+                            <input type="checkbox" id="set-autolock" onchange="toggleAutoLockSetting()" class="w-5 h-5 rounded text-zinc-900 focus:ring-zinc-900">
+                        </label>
+                        <button onclick="openForgotModal('change')" class="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-semibold rounded-xl transition flex items-center justify-center gap-2">
+                            <i data-lucide="key-round" class="w-4 h-4"></i>
+                            Ganti Password (Verifikasi OTP Gmail)
+                        </button>
+                        <div class="grid grid-cols-2 gap-2 pt-1">
+                            <button onclick="exportAllCSV()" class="py-2.5 bg-zinc-100 hover:bg-zinc-200 text-zinc-800 text-xs font-semibold rounded-xl transition flex items-center justify-center gap-1.5">
+                                <i data-lucide="download" class="w-3.5 h-3.5"></i> Export CSV
+                            </button>
+                            <button onclick="askResetData()" class="py-2.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-xs font-semibold rounded-xl transition flex items-center justify-center gap-1.5">
+                                <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i> Reset Data
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Konfigurasi EmailJS -->
+                    <div class="bg-white p-6 rounded-2xl border border-zinc-200 shadow-sm space-y-4">
+                        <h3 class="font-bold text-zinc-900 border-b border-zinc-100 pb-3 flex items-center gap-2">
+                            <i data-lucide="mail" class="w-4 h-4"></i> Integrasi EmailJS (OTP ke suvianb@gmail.com)
+                        </h3>
+                        <p class="text-xs text-zinc-500">Opsional. Jika diisi, kode OTP 6 digit akan dikirim langsung ke Gmail Anda melalui EmailJS tanpa server backend.</p>
+                        <div class="space-y-3">
+                            <div>
+                                <label class="block text-xs font-semibold text-zinc-600 mb-1">Service ID</label>
+                                <input type="text" id="ejs-service" placeholder="service_xxxxxxx" class="w-full px-3 py-2 text-sm border border-zinc-200 rounded-xl">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-zinc-600 mb-1">Template ID</label>
+                                <input type="text" id="ejs-template" placeholder="template_xxxxxxx" class="w-full px-3 py-2 text-sm border border-zinc-200 rounded-xl">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-zinc-600 mb-1">Public Key</label>
+                                <input type="text" id="ejs-pubkey" placeholder="Public Key dari EmailJS" class="w-full px-3 py-2 text-sm border border-zinc-200 rounded-xl">
+                            </div>
+                            <button onclick="saveEmailJsConfig()" class="w-full py-2.5 bg-zinc-900 hover:bg-zinc-800 text-white text-sm font-semibold rounded-xl transition">
+                                Simpan Konfigurasi EmailJS
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Audit Log -->
+                    <div class="bg-white p-6 rounded-2xl border border-zinc-200 shadow-sm space-y-4">
+                        <div class="flex items-center justify-between border-b border-zinc-100 pb-3">
+                            <h3 class="font-bold text-zinc-900 flex items-center gap-2">
+                                <i data-lucide="scroll-text" class="w-4 h-4"></i> Log Aktivitas Keamanan
+                            </h3>
+                            <span id="audit-count" class="text-[11px] font-semibold bg-zinc-100 text-zinc-600 px-2 py-0.5 rounded-full">0 log</span>
+                        </div>
+                        <div id="audit-log-list" class="space-y-2 max-h-64 overflow-y-auto pr-1 text-xs"></div>
+                    </div>
+                </div>
+            </section>
+
+        </main>
+    </div>
+
+    <script>
+        // ================= KONSTANTA KEAMANAN & STORAGE =================
+        const AUTH_EMAIL = 'suvianb@gmail.com';
+        const DEFAULT_PLAIN_PASS = 'Blambangan@1';
+
+        const KEY_AUTH_SESSION = 'arum_auth_session_v2';
+        const KEY_PASS_HASH = 'arum_pass_hash_v2';
+        const KEY_FAILED_ATTEMPTS = 'arum_failed_attempts_v2';
+        const KEY_LOCKOUT_UNTIL = 'arum_lockout_until_v2';
+        const KEY_STEPUP_UNTIL = 'arum_stepup_until_v2';
+        const KEY_AUDIT = 'arum_audit_log_v2';
+        const KEY_EMAILJS = 'arum_emailjs_cfg_v2';
+        const KEY_PRODUCTS = 'arum_products_v2';
+        const KEY_TX = 'arum_transactions_v2';
+        const KEY_SETTINGS = 'arum_settings_v2';
+
+        const DEFAULT_SETTINGS = {
+            storeName: 'ARUM',
+            autoLock: true,
+            adminFee: { 'Shopee': 10, 'TikTok Shop': 11, 'Tokopedia': 9, 'Direct WA': 0 }
+        };
+
+        const DEFAULT_PRODUCTS = [
+            {
+                id: 'p-1', nama: 'Pewangi Sepatu ARUM', varian: 'Coffee, Vanilla, Ocean Breeze, Mint',
+                bahan: [
+                    { nama: 'Bibit Parfum Premium', biaya: 3500, ket: '15ml' },
+                    { nama: 'Pelarut & Anti-Bakteri', biaya: 2500, ket: '85ml' },
+                    { nama: 'Botol Spray 100ml', biaya: 3000, ket: '1 pcs' },
+                    { nama: 'Stiker & Bubble Wrap', biaya: 1500, ket: '1 set' }
+                ],
+                tenaga: 2000, margin: 40, hpp: 12500,
+                hargaShopee: 25000, hargaTiktok: 25500, hargaTokopedia: 24500
+            },
+            {
+                id: 'p-2', nama: 'Pewangi Mobil ARUM', varian: 'Black Ice, Jasmine, Lavender',
+                bahan: [
+                    { nama: 'Bibit Parfum Murni', biaya: 4000, ket: '5ml' },
+                    { nama: 'Pelarut Khusus Mobil', biaya: 1500, ket: '5ml' },
+                    { nama: 'Botol Kaca Gantung', biaya: 4500, ket: '10ml' },
+                    { nama: 'Box & Stiker ARUM', biaya: 2000, ket: '1 set' }
+                ],
+                tenaga: 1500, margin: 42, hpp: 13500,
+                hargaShopee: 28500, hargaTiktok: 29000, hargaTokopedia: 27500
+            },
+            {
+                id: 'p-3', nama: 'Room & Linen Spray ARUM', varian: 'White Tea, Eucalyptus',
+                bahan: [
+                    { nama: 'Bibit White Tea', biaya: 5000, ket: '20ml' },
+                    { nama: 'Pelarut Food Grade', biaya: 3500, ket: '230ml' },
+                    { nama: 'Botol Trigger 250ml', biaya: 6000, ket: '1 pcs' },
+                    { nama: 'Label & Packing', biaya: 2500, ket: '1 set' }
+                ],
+                tenaga: 2500, margin: 38, hpp: 19500,
+                hargaShopee: 37500, hargaTiktok: 38500, hargaTokopedia: 37000
+            }
+        ];
+
+        const DEFAULT_TX = [
+            { id: 't-1', tanggal: '2026-11-05', tipe: 'pengeluaran', kategori: 'Bahan Baku', produk: '', varian: '', qty: 0, platform: '', status: '', nominal: 650000, potongan: 0, catatan: 'Beli bibit parfum 500ml & pelarut' },
+            { id: 't-2', tanggal: '2026-11-12', tipe: 'pemasukan', kategori: 'Penjualan', produk: 'Pewangi Sepatu ARUM', varian: 'Coffee', qty: 18, platform: 'Shopee', status: 'Selesai', nominal: 450000, potongan: 45000, catatan: 'Batch promo 11.11' },
+            { id: 't-3', tanggal: '2026-11-18', tipe: 'pemasukan', kategori: 'Penjualan', produk: 'Pewangi Mobil ARUM', varian: 'Black Ice', qty: 12, platform: 'TikTok Shop', status: 'Selesai', nominal: 348000, potongan: 38280, catatan: 'Live streaming malam' },
+            { id: 't-4', tanggal: '2026-11-24', tipe: 'pengeluaran', kategori: 'Kemasan', produk: '', varian: '', qty: 0, platform: '', status: '', nominal: 210000, potongan: 0, catatan: 'Restock botol spray & stiker' },
+            { id: 't-5', tanggal: '2026-12-03', tipe: 'pemasukan', kategori: 'Penjualan', produk: 'Room & Linen Spray ARUM', varian: 'White Tea', qty: 10, platform: 'Tokopedia', status: 'Selesai', nominal: 370000, potongan: 33300, catatan: 'Repeat order cafe lokal' },
+            { id: 't-6', tanggal: '2026-12-09', tipe: 'pengeluaran', kategori: 'Iklan Ads', produk: '', varian: '', qty: 0, platform: '', status: '', nominal: 150000, potongan: 0, catatan: 'Top up Shopee Ads & TikTok Promote' },
+            { id: 't-7', tanggal: '2026-12-15', tipe: 'pemasukan', kategori: 'Penjualan', produk: 'Pewangi Sepatu ARUM', varian: 'Vanilla', qty: 15, platform: 'Direct WA', status: 'Selesai', nominal: 367500, potongan: 0, catatan: 'Reseller Banyuwangi' },
+            { id: 't-8', tanggal: '2026-12-22', tipe: 'pemasukan', kategori: 'Penjualan', produk: 'Pewangi Mobil ARUM', varian: 'Jasmine', qty: 8, platform: 'Shopee', status: 'Dikirim', nominal: 228000, potongan: 22800, catatan: 'Hampers akhir tahun' }
+        ];
+
+        const MONTH_NAMES = ['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
+
+        let settings = {}, products = [], transactions = [], auditLogs = [];
+        let cashflowChartInst = null, platformChartInst = null;
+        let lockoutInterval = null, autoLockTimer = null;
+        let stepUpPendingCb = null;
+        let currentOtp = null, otpExpiresAt = 0, otpTimerInterval = null;
+
+        // ================= SHA-256 HASHING =================
+        async function sha256(str) {
+            if (window.crypto && window.crypto.subtle) {
+                const buf = new TextEncoder().encode(str);
+                const hashBuf = await crypto.subtle.digest('SHA-256', buf);
+                return Array.from(new Uint8Array(hashBuf)).map(b => b.toString(16).padStart(2, '0')).join('');
+            }
+            // Fallback sederhana untuk non-HTTPS
+            let h = 0x811c9dc5;
+            for (let i = 0; i < str.length; i++) {
+                h ^= str.charCodeAt(i);
+                h = Math.imul(h, 0x01000193);
+            }
+            return 'fb-' + (h >>> 0).toString(16).padStart(8, '0') + '-' + str.length;
+        }
+
+        async function ensureDefaultPasswordHash() {
+            if (!localStorage.getItem(KEY_PASS_HASH)) {
+                const h = await sha256(DEFAULT_PLAIN_PASS);
+                localStorage.setItem(KEY_PASS_HASH, h);
+            }
+        }
+
+        // ================= AUDIT LOG =================
+        function logSecurityEvent(action, detail = '') {
+            const logs = JSON.parse(localStorage.getItem(KEY_AUDIT)) || [];
+            logs.unshift({
+                time: new Date().toLocaleString('id-ID'),
+                action,
+                detail
+            });
+            localStorage.setItem(KEY_AUDIT, JSON.stringify(logs.slice(0, 60)));
+            auditLogs = logs.slice(0, 60);
+            renderAuditLogs();
+        }
+
+        function renderAuditLogs() {
+            const el = document.getElementById('audit-log-list');
+            const cnt = document.getElementById('audit-count');
+            if (!el) return;
+            cnt.textContent = auditLogs.length + ' log';
+            if (!auditLogs.length) {
+                el.innerHTML = `<p class="text-zinc-400 text-center py-4">Belum ada log aktivitas.</p>`;
+                return;
+            }
+            el.innerHTML = auditLogs.map(l => `
+                <div class="p-2.5 rounded-xl bg-zinc-50 border border-zinc-200/70 flex justify-between gap-2">
+                    <div>
+                        <p class="font-semibold text-zinc-800">${l.action}</p>
+                        ${l.detail ? `<p class="text-[11px] text-zinc-500">${l.detail}</p>` : ''}
+                    </div>
+                    <span class="text-[10px] text-zinc-400 whitespace-nowrap">${l.time}</span>
+                </div>
+            `).join('');
+        }
+
+        // ================= UTILITIES =================
+        function formatRp(num) {
+            return 'Rp ' + Math.round(num || 0).toLocaleString('id-ID');
+        }
+
+        function showToast(msg, isError = false) {
+            const toast = document.getElementById('toast');
+            const icon = document.getElementById('toast-icon');
+            document.getElementById('toast-message').textContent = msg;
+            icon.setAttribute('data-lucide', isError ? 'alert-circle' : 'check-circle');
+            icon.className = isError ? 'w-4 h-4 text-rose-400 shrink-0' : 'w-4 h-4 text-emerald-400 shrink-0';
+            lucide.createIcons();
+            toast.classList.remove('hidden', 'translate-y-2', 'opacity-0');
+            setTimeout(() => {
+                toast.classList.add('translate-y-2', 'opacity-0');
+                setTimeout(() => toast.classList.add('hidden'), 300);
+            }, 2800);
+        }
+
+        let confirmCb = null;
+        function showConfirm(title, desc, onOk) {
+            document.getElementById('confirm-title').textContent = title;
+            document.getElementById('confirm-desc').textContent = desc;
+            document.getElementById('confirm-modal').classList.remove('hidden');
+            confirmCb = onOk;
+        }
+        document.getElementById('confirm-cancel').onclick = () => {
+            document.getElementById('confirm-modal').classList.add('hidden');
+            confirmCb = null;
+        };
+        document.getElementById('confirm-ok').onclick = () => {
+            document.getElementById('confirm-modal').classList.add('hidden');
+            if (confirmCb) confirmCb();
+        };
+
+        function togglePasswordVisibility(inputId, iconId) {
+            const input = document.getElementById(inputId);
+            const icon = document.getElementById(iconId);
+            if (input.type === 'password') {
+                input.type = 'text';
+                icon.setAttribute('data-lucide', 'eye-off');
+            } else {
+                input.type = 'password';
+                icon.setAttribute('data-lucide', 'eye');
+            }
+            lucide.createIcons();
+        }
+
+        // ================= LOGIN & BRUTE-FORCE LOCKOUT =================
+        function isAuthenticated() {
+            return localStorage.getItem(KEY_AUTH_SESSION) === AUTH_EMAIL;
+        }
+
+        function checkLockoutUI() {
+            const until = Number(localStorage.getItem(KEY_LOCKOUT_UNTIL)) || 0;
+            const now = Date.now();
+            const errBox = document.getElementById('login-error');
+            const errText = document.getElementById('login-error-text');
+            const btn = document.getElementById('login-submit-btn');
+
+            if (until > now) {
+                btn.disabled = true;
+                errBox.classList.remove('hidden');
+                const sec = Math.ceil((until - now) / 1000);
+                errText.textContent = `Terlalu banyak percobaan gagal. Akun terkunci sementara selama ${sec} detik.`;
+                if (!lockoutInterval) {
+                    lockoutInterval = setInterval(() => {
+                        const rem = Math.ceil(((Number(localStorage.getItem(KEY_LOCKOUT_UNTIL)) || 0) - Date.now()) / 1000);
+                        if (rem <= 0) {
+                            clearInterval(lockoutInterval);
+                            lockoutInterval = null;
+                            localStorage.removeItem(KEY_LOCKOUT_UNTIL);
+                            localStorage.setItem(KEY_FAILED_ATTEMPTS, '0');
+                            btn.disabled = false;
+                            errBox.classList.add('hidden');
+                        } else {
+                            errText.textContent = `Terlalu banyak percobaan gagal. Akun terkunci sementara selama ${rem} detik.`;
+                        }
+                    }, 1000);
+                }
+                return true;
+            }
+            btn.disabled = false;
+            return false;
+        }
+
+        async function handleLogin(e) {
+            e.preventDefault();
+            if (checkLockoutUI()) return;
+
+            const email = document.getElementById('login-email').value.trim();
+            const pass = document.getElementById('login-password').value;
+            const errBox = document.getElementById('login-error');
+            const errText = document.getElementById('login-error-text');
+
+            await ensureDefaultPasswordHash();
+            const inputHash = await sha256(pass);
+            const savedHash = localStorage.getItem(KEY_PASS_HASH);
+
+            if (email === AUTH_EMAIL && inputHash === savedHash) {
+                localStorage.setItem(KEY_AUTH_SESSION, AUTH_EMAIL);
+                localStorage.setItem(KEY_FAILED_ATTEMPTS, '0');
+                localStorage.removeItem(KEY_LOCKOUT_UNTIL);
+                errBox.classList.add('hidden');
+                logSecurityEvent('Login Berhasil', email);
+                initAppView();
+                showToast('Selamat datang kembali di ARUM!');
+            } else {
+                const fails = (Number(localStorage.getItem(KEY_FAILED_ATTEMPTS)) || 0) + 1;
+                localStorage.setItem(KEY_FAILED_ATTEMPTS, String(fails));
+                logSecurityEvent('Login Gagal', `Percobaan ke-${fails} (${email})`);
+
+                if (fails >= 5) {
+                    const until = Date.now() + 60000;
+                    localStorage.setItem(KEY_LOCKOUT_UNTIL, String(until));
+                    logSecurityEvent('Akun Terkunci (Lockout)', '5x gagal login, dikunci 60 detik');
+                    checkLockoutUI();
+                } else {
+                    errText.textContent = `Email atau password salah. Sisa percobaan: ${5 - fails} kali sebelum terkunci 60 detik.`;
+                    errBox.classList.remove('hidden');
+                }
+            }
+        }
+
+        function handleLogout(auto = false) {
+            localStorage.removeItem(KEY_AUTH_SESSION);
+            localStorage.removeItem(KEY_STEPUP_UNTIL);
+            clearTimeout(autoLockTimer);
+            document.getElementById('app-shell').classList.add('hidden');
+            document.getElementById('login-screen').classList.remove('hidden');
+            document.getElementById('login-password').value = '';
+            logSecurityEvent(auto ? 'Auto-Lock Sesi' : 'Logout', auto ? 'Tidak ada aktivitas 10 menit' : 'Keluar manual');
+            if (auto) showToast('Sesi dikunci otomatis karena tidak ada aktivitas.', true);
+        }
+
+        // ================= AUTO-LOCK 10 MENIT =================
+        function resetAutoLockTimer() {
+            clearTimeout(autoLockTimer);
+            if (!isAuthenticated() || !settings.autoLock) return;
+            autoLockTimer = setTimeout(() => handleLogout(true), 10 * 60 * 1000);
+        }
+
+        ['mousemove', 'keydown', 'click', 'scroll', 'touchstart'].forEach(ev => {
+            window.addEventListener(ev, resetAutoLockTimer, { passive: true });
+        });
+
+        // ================= STEP-UP AUTH =================
+        function requireStepUp(actionLabel, callback) {
+            if (!isAuthenticated()) {
+                handleLogout();
+                return;
+            }
+            const until = Number(localStorage.getItem(KEY_STEPUP_UNTIL)) || 0;
+            if (until > Date.now()) {
+                callback();
+                return;
+            }
+            stepUpPendingCb = callback;
+            document.getElementById('stepup-action-label').textContent = actionLabel;
+            document.getElementById('stepup-password').value = '';
+            document.getElementById('stepup-error').classList.add('hidden');
+            document.getElementById('stepup-modal').classList.remove('hidden');
+            setTimeout(() => document.getElementById('stepup-password').focus(), 100);
+        }
+
+        function closeStepUpModal() {
+            document.getElementById('stepup-modal').classList.add('hidden');
+            stepUpPendingCb = null;
+        }
+
+        async function handleStepUpSubmit(e) {
+            e.preventDefault();
+            const pass = document.getElementById('stepup-password').value;
+            const err = document.getElementById('stepup-error');
+            const inputHash = await sha256(pass);
+            const savedHash = localStorage.getItem(KEY_PASS_HASH);
+
+            if (inputHash === savedHash) {
+                if (document.getElementById('stepup-remember').checked) {
+                    localStorage.setItem(KEY_STEPUP_UNTIL, String(Date.now() + 15 * 60 * 1000));
+                }
+                const cb = stepUpPendingCb;
+                closeStepUpModal();
+                if (cb) cb();
+            } else {
+                err.textContent = 'Password salah! Verifikasi dibatalkan.';
+                err.classList.remove('hidden');
+                logSecurityEvent('Step-Up Auth Gagal', 'Konfirmasi password tidak cocok');
+            }
+        }
+
+        // ================= LUPA PASSWORD & GANTI PASSWORD (OTP 6 DIGIT) =================
+        function openForgotModal(mode = 'forgot') {
+            document.getElementById('otp-modal-title').textContent = mode === 'change' ? 'Ganti Password ARUM' : 'Reset Password';
+            document.getElementById('otp-step-1').classList.remove('hidden');
+            document.getElementById('otp-step-2').classList.add('hidden');
+            document.getElementById('otp-step-3').classList.add('hidden');
+            document.getElementById('otp-step1-err').classList.add('hidden');
+            document.getElementById('otp-step2-err').classList.add('hidden');
+            document.getElementById('otp-step3-err').classList.add('hidden');
+            document.getElementById('otp-code-input').value = '';
+            document.getElementById('new-pass-input').value = '';
+            document.getElementById('new-pass-confirm').value = '';
+            document.getElementById('forgot-modal').classList.remove('hidden');
+        }
+
+        function closeForgotModal() {
+            clearInterval(otpTimerInterval);
+            document.getElementById('forgot-modal').classList.add('hidden');
+        }
+
+        async function sendOtpCode() {
+            const email = document.getElementById('otp-email-input').value.trim();
+            const err1 = document.getElementById('otp-step1-err');
+            if (email !== AUTH_EMAIL) {
+                err1.textContent = `Email tidak terdaftar. Gunakan ${AUTH_EMAIL}.`;
+                err1.classList.remove('hidden');
+                return;
+            }
+            err1.classList.add('hidden');
+
+            currentOtp = String(Math.floor(100000 + Math.random() * 900000));
+            otpExpiresAt = Date.now() + 5 * 60 * 1000;
+
+            const cfg = JSON.parse(localStorage.getItem(KEY_EMAILJS)) || {};
+            const noticeTitle = document.getElementById('otp-notice-title');
+            const noticeDesc = document.getElementById('otp-notice-desc');
+            const simWrap = document.getElementById('otp-sim-code-wrap');
+            const noticeBox = document.getElementById('otp-delivery-notice');
+
+            if (cfg.serviceId && cfg.templateId && cfg.publicKey && window.emailjs) {
+                try {
+                    emailjs.init({ publicKey: cfg.publicKey });
+                    await emailjs.send(cfg.serviceId, cfg.templateId, {
+                        to_email: AUTH_EMAIL,
+                        otp_code: currentOtp,
+                        brand_name: settings.storeName || 'ARUM'
+                    });
+                    noticeBox.className = 'p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs space-y-1';
+                    noticeTitle.textContent = 'OTP Terkirim ke Gmail';
+                    noticeDesc.textContent = `Kode OTP 6 digit telah dikirim melalui EmailJS ke ${AUTH_EMAIL}.`;
+                    simWrap.classList.add('hidden');
+                } catch (err) {
+                    noticeBox.className = 'p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs space-y-1.5';
+                    noticeTitle.textContent = 'EmailJS Gagal — Mode Simulasi Lokal';
+                    noticeDesc.textContent = 'Gagal mengirim lewat EmailJS. Karena aplikasi berjalan lokal tanpa backend, kode OTP ditampilkan di sini.';
+                    document.getElementById('otp-sim-code').textContent = currentOtp;
+                    simWrap.classList.remove('hidden');
+                }
+            } else {
+                noticeBox.className = 'p-3.5 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs space-y-1.5';
+                noticeTitle.textContent = 'Mode Simulasi Lokal (EmailJS Belum Diisi)';
+                noticeDesc.textContent = 'Karena aplikasi berjalan sebagai file HTML lokal tanpa backend server, kode OTP belum benar-benar terkirim ke Gmail. Gunakan kode OTP pengujian di bawah ini:';
+                document.getElementById('otp-sim-code').textContent = currentOtp;
+                simWrap.classList.remove('hidden');
+            }
+
+            document.getElementById('otp-step-1').classList.add('hidden');
+            document.getElementById('otp-step-2').classList.remove('hidden');
+
+            clearInterval(otpTimerInterval);
+            otpTimerInterval = setInterval(() => {
+                const rem = Math.max(0, Math.floor((otpExpiresAt - Date.now()) / 1000));
+                const m = String(Math.floor(rem / 60)).padStart(2, '0');
+                const s = String(rem % 60).padStart(2, '0');
+                document.getElementById('otp-timer').textContent = `${m}:${s}`;
+                if (rem <= 0) {
+                    clearInterval(otpTimerInterval);
+                    currentOtp = null;
+                }
+            }, 1000);
+            lucide.createIcons();
+        }
+
+        function verifyOtpCode() {
+            const val = document.getElementById('otp-code-input').value.trim();
+            const err2 = document.getElementById('otp-step2-err');
+            if (!currentOtp || Date.now() > otpExpiresAt) {
+                err2.textContent = 'Kode OTP sudah kedaluwarsa. Silakan kirim ulang.';
+                err2.classList.remove('hidden');
+                return;
+            }
+            if (val !== currentOtp) {
+                err2.textContent = 'Kode OTP 6 digit tidak sesuai.';
+                err2.classList.remove('hidden');
+                return;
+            }
+            err2.classList.add('hidden');
+            clearInterval(otpTimerInterval);
+            document.getElementById('otp-step-2').classList.add('hidden');
+            document.getElementById('otp-step-3').classList.remove('hidden');
+        }
+
+        function checkPasswordStrength(p) {
+            const bar = document.getElementById('pass-strength-bar');
+            const txt = document.getElementById('pass-strength-text');
+            let score = 0;
+            if (p.length >= 8) score++;
+            if (/[A-Z]/.test(p) && /[a-z]/.test(p)) score++;
+            if (/\d/.test(p)) score++;
+            if (/[^A-Za-z0-9]/.test(p)) score++;
+
+            if (p.length === 0) {
+                bar.style.width = '0%'; txt.textContent = 'Kekuatan: -';
+            } else if (score <= 1) {
+                bar.style.width = '33%'; bar.className = 'h-full bg-rose-500 transition-all'; txt.textContent = 'Kekuatan: Lemah';
+            } else if (score <= 3) {
+                bar.style.width = '66%'; bar.className = 'h-full bg-amber-500 transition-all'; txt.textContent = 'Kekuatan: Sedang';
+            } else {
+                bar.style.width = '100%'; bar.className = 'h-full bg-emerald-500 transition-all'; txt.textContent = 'Kekuatan: Kuat';
+            }
+        }
+
+        async function saveNewPassword() {
+            const p1 = document.getElementById('new-pass-input').value;
+            const p2 = document.getElementById('new-pass-confirm').value;
+            const err3 = document.getElementById('otp-step3-err');
+            if (p1.length < 8) {
+                err3.textContent = 'Password baru minimal 8 karakter.';
+                err3.classList.remove('hidden');
+                return;
+            }
+            if (p1 !== p2) {
+                err3.textContent = 'Konfirmasi password tidak cocok.';
+                err3.classList.remove('hidden');
+                return;
+            }
+            const h = await sha256(p1);
+            localStorage.setItem(KEY_PASS_HASH, h);
+            localStorage.removeItem(KEY_STEPUP_UNTIL);
+            logSecurityEvent('Password Diperbarui', 'Melalui verifikasi OTP 6 digit');
+            closeForgotModal();
+            showToast('Password berhasil diperbarui dan di-hash SHA-256!');
+        }
+
+        // ================= DATA STORAGE =================
+        function loadData() {
+            settings = JSON.parse(localStorage.getItem(KEY_SETTINGS)) || JSON.parse(JSON.stringify(DEFAULT_SETTINGS));
+            products = JSON.parse(localStorage.getItem(KEY_PRODUCTS)) || JSON.parse(JSON.stringify(DEFAULT_PRODUCTS));
+            transactions = JSON.parse(localStorage.getItem(KEY_TX)) || JSON.parse(JSON.stringify(DEFAULT_TX));
+            auditLogs = JSON.parse(localStorage.getItem(KEY_AUDIT)) || [];
+        }
+
+        function saveData() {
+            localStorage.setItem(KEY_SETTINGS, JSON.stringify(settings));
+            localStorage.setItem(KEY_PRODUCTS, JSON.stringify(products));
+            localStorage.setItem(KEY_TX, JSON.stringify(transactions));
+        }
+
+        function applyStoreBranding() {
+            document.getElementById('sidebar-store-name').textContent = settings.storeName || 'ARUM';
+            document.querySelectorAll('.brand-name-text').forEach(el => el.textContent = settings.storeName || 'ARUM');
+            document.getElementById('active-user-email').textContent = localStorage.getItem(KEY_AUTH_SESSION) || AUTH_EMAIL;
+        }
+
+        // ================= NAVIGASI =================
+        function switchTab(tab) {
+            document.querySelectorAll('.tab-content').forEach(el => el.classList.add('hidden'));
+            document.getElementById('tab-' + tab).classList.remove('hidden');
+            document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('nav-active'));
+            document.getElementById('nav-' + tab).classList.add('nav-active');
+            if (window.innerWidth < 768) document.getElementById('sidebar-nav').classList.add('hidden');
+
+            if (tab === 'dashboard') renderDashboard();
+            if (tab === 'produk') { syncAdminInputsInHpp(); renderProducts(); }
+            if (tab === 'transaksi') { populateProductDropdown(); renderTransactions(); }
+            if (tab === 'laporan') renderLaporan();
+            if (tab === 'pengaturan') renderSettings();
+        }
+
+        document.getElementById('mobile-menu-btn').onclick = () => {
+            document.getElementById('sidebar-nav').classList.toggle('hidden');
+        };
+
+        // ================= DASHBOARD =================
+        function renderDashboard() {
+            let omzetKotor = 0, totalPotongan = 0, totalPengeluaran = 0;
+            const platData = { 'Shopee': 0, 'TikTok Shop': 0, 'Tokopedia': 0, 'Direct WA': 0 };
+            const monthly = {};
+
+            transactions.forEach(tx => {
+                if (tx.tipe === 'pemasukan' && tx.status === 'Batal') return;
+                const mKey = tx.tanggal ? tx.tanggal.slice(0, 7) : 'Lainnya';
+                if (!monthly[mKey]) monthly[mKey] = { omzet: 0, out: 0, net: 0 };
+
+                if (tx.tipe === 'pemasukan') {
+                    const nom = Number(tx.nominal) || 0;
+                    const pot = Number(tx.potongan) || 0;
+                    omzetKotor += nom;
+                    totalPotongan += pot;
+                    if (platData[tx.platform] !== undefined) platData[tx.platform] += nom;
+                    else platData['Direct WA'] += nom;
+                    monthly[mKey].omzet += nom;
+                    monthly[mKey].net += (nom - pot);
+                } else {
+                    const nom = Number(tx.nominal) || 0;
+                    totalPengeluaran += nom;
+                    monthly[mKey].out += nom;
+                }
+            });
+
+            const labaBersih = (omzetKotor - totalPotongan) - totalPengeluaran;
+            const margin = omzetKotor > 0 ? ((labaBersih / omzetKotor) * 100).toFixed(1) : 0;
+
+            document.getElementById('kpi-omzet').textContent = formatRp(omzetKotor);
+            document.getElementById('kpi-potongan').textContent = formatRp(totalPotongan);
+            document.getElementById('kpi-pengeluaran').textContent = formatRp(totalPengeluaran);
+            document.getElementById('kpi-laba').textContent = formatRp(labaBersih);
+            document.getElementById('kpi-margin').textContent = margin + '%';
+
+            const labels = Object.keys(monthly).sort();
+            const ctx1 = document.getElementById('cashflowChart').getContext('2d');
+            if (cashflowChartInst) cashflowChartInst.destroy();
+            cashflowChartInst = new Chart(ctx1, {
+                type: 'bar',
+                data: {
+                    labels: labels.length ? labels : ['-'],
+                    datasets: [
+                        { label: 'Omzet Kotor', data: labels.map(k => monthly[k].omzet), backgroundColor: '#18181b', borderRadius: 6 },
+                        { label: 'Pengeluaran', data: labels.map(k => monthly[k].out), backgroundColor: '#f43f5e', borderRadius: 6 },
+                        { label: 'Laba Bersih', data: labels.map(k => monthly[k].net - monthly[k].out), backgroundColor: '#10b981', borderRadius: 6 }
+                    ]
+                },
+                options: {
+                    responsive: true, maintainAspectRatio: false,
+                    plugins: { legend: { position: 'bottom' } },
+                    scales: { y: { ticks: { callback: v => 'Rp ' + (v / 1000).toLocaleString('id-ID') + 'k' } } }
+                }
+            });
+
+            const ctx2 = document.getElementById('platformChart').getContext('2d');
+            if (platformChartInst) platformChartInst.destroy();
+            platformChartInst = new Chart(ctx2, {
+                type: 'doughnut',
+                data: {
+                    labels: Object.keys(platData),
+                    datasets: [{
+                        data: Object.values(platData),
+                        backgroundColor: ['#f97316', '#18181b', '#10b981', '#0ea5e9'],
+                        borderWidth: 2, borderColor: '#ffffff'
+                    }]
+                },
+                options: { responsive: true, maintainAspectRatio: false, plugins: { legend: { position: 'bottom' } }, cutout: '62%' }
+            });
+
+            const sorted = [...transactions].sort((a, b) => new Date(b.tanggal) - new Date(a.tanggal)).slice(0, 5);
+            const tbody = document.getElementById('recent-tx-body');
+            if (!sorted.length) {
+                tbody.innerHTML = `<tr><td colspan="5" class="text-center py-6 text-zinc-400">Belum ada transaksi</td></tr>`;
+                return;
+            }
+            tbody.innerHTML = sorted.map(tx => {
+                const isIn = tx.tipe === 'pemasukan';
+                const net = isIn ? (tx.nominal - (tx.potongan || 0)) : tx.nominal;
+                return `
+                    <tr class="hover:bg-zinc-50">
+                        <td class="px-5 py-3 text-zinc-600 whitespace-nowrap">${tx.tanggal}</td>
+                        <td class="px-5 py-3 whitespace-nowrap"><span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${isIn ? 'bg-zinc-900 text-white' : 'bg-rose-50 text-rose-700'}">${isIn ? tx.platform : tx.kategori}</span></td>
+                        <td class="px-5 py-3 text-zinc-800 font-medium">${isIn ? `${tx.produk} (${tx.qty} pcs)` : (tx.catatan || tx.kategori)}</td>
+                        <td class="px-5 py-3 whitespace-nowrap">${isIn ? statusBadge(tx.status) : '-'}</td>
+                        <td class="px-5 py-3 text-right font-bold whitespace-nowrap ${isIn ? 'text-emerald-600' : 'text-rose-600'}">${isIn ? '+' : '-'}${formatRp(net)}</td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        function statusBadge(st) {
+            const map = {
+                'Selesai': 'bg-emerald-50 text-emerald-700',
+                'Dikirim': 'bg-sky-50 text-sky-700',
+                'Diproses': 'bg-amber-50 text-amber-700',
+                'Batal': 'bg-zinc-100 text-zinc-500 line-through'
+            };
+            return `<span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${map[st] || 'bg-zinc-100 text-zinc-600'}">${st || '-'}</span>`;
+        }
+
+        // ================= PRODUK & HPP =================
+        function syncAdminInputsInHpp() {
+            document.getElementById('sim-shopee').value = settings.adminFee['Shopee'];
+            document.getElementById('sim-tiktok').value = settings.adminFee['TikTok Shop'];
+            document.getElementById('sim-tokopedia').value = settings.adminFee['Tokopedia'];
+            calculateHppLive();
+        }
+
+        function addIngredientRow(nama = '', biaya = '', ket = '') {
+            const container = document.getElementById('ingredient-list');
+            const row = document.createElement('div');
+            row.className = 'ing-row grid grid-cols-12 gap-2 items-center';
+            row.innerHTML = `
+                <input type="text" placeholder="Bahan baku" value="${nama}" class="ing-nama col-span-5 px-2.5 py-1.5 text-xs border border-zinc-200 rounded-lg">
+                <input type="number" placeholder="Rp" value="${biaya}" min="0" oninput="calculateHppLive()" class="ing-biaya col-span-3 px-2.5 py-1.5 text-xs border border-zinc-200 rounded-lg">
+                <input type="text" placeholder="10ml / 1 pcs" value="${ket}" class="ing-ket col-span-3 px-2.5 py-1.5 text-xs border border-zinc-200 rounded-lg">
+                <button type="button" onclick="this.parentElement.remove(); calculateHppLive();" class="col-span-1 text-zinc-400 hover:text-rose-500 flex justify-center"><i data-lucide="x" class="w-4 h-4"></i></button>
+            `;
+            container.appendChild(row);
+            lucide.createIcons();
+            calculateHppLive();
+        }
+
+        function calcHargaByAdmin(hpp, marginPct, adminPct) {
+            const div = 1 - ((marginPct + adminPct) / 100);
+            const harga = div > 0.05 ? Math.ceil((hpp / div) / 500) * 500 : hpp;
+            return { harga, laba: harga - (harga * adminPct / 100) - hpp };
+        }
+
+        function calculateHppLive() {
+            let totalBahan = 0;
+            document.querySelectorAll('.ing-row').forEach(r => totalBahan += Number(r.querySelector('.ing-biaya').value) || 0);
+            const tenaga = Number(document.getElementById('hpp-tenaga').value) || 0;
+            const margin = Number(document.getElementById('hpp-margin').value) || 0;
+            const hpp = totalBahan + tenaga;
+
+            const s = calcHargaByAdmin(hpp, margin, Number(document.getElementById('sim-shopee').value) || 0);
+            const t = calcHargaByAdmin(hpp, margin, Number(document.getElementById('sim-tiktok').value) || 0);
+            const tk = calcHargaByAdmin(hpp, margin, Number(document.getElementById('sim-tokopedia').value) || 0);
+
+            document.getElementById('live-hpp').textContent = formatRp(hpp);
+            document.getElementById('live-harga-shopee').textContent = formatRp(s.harga);
+            document.getElementById('live-laba-shopee').textContent = 'Laba: ' + formatRp(s.laba);
+            document.getElementById('live-harga-tiktok').textContent = formatRp(t.harga);
+            document.getElementById('live-laba-tiktok').textContent = 'Laba: ' + formatRp(t.laba);
+            document.getElementById('live-harga-tokopedia').textContent = formatRp(tk.harga);
+            document.getElementById('live-laba-tokopedia').textContent = 'Laba: ' + formatRp(tk.laba);
+            return { hpp, s, t, tk };
+        }
+
+        function resetHppForm() {
+            document.getElementById('hpp-edit-id').value = '';
+            document.getElementById('hpp-form-title').textContent = 'Tambah Produk & Hitung HPP';
+            document.getElementById('hpp-save-btn').textContent = 'Simpan Produk ke Katalog';
+            document.getElementById('hpp-nama').value = '';
+            document.getElementById('hpp-varian').value = '';
+            document.getElementById('hpp-tenaga').value = 2000;
+            document.getElementById('hpp-margin').value = 40;
+            document.getElementById('ingredient-list').innerHTML = '';
+            addIngredientRow('Bibit Parfum', '', '');
+            addIngredientRow('Botol & Kemasan', '', '');
+            syncAdminInputsInHpp();
+        }
+
+        function saveProduct() {
+            const nama = document.getElementById('hpp-nama').value.trim();
+            if (!nama) { showToast('Nama produk wajib diisi!', true); return; }
+            const editId = document.getElementById('hpp-edit-id').value;
+            const doSave = () => {
+                const bahan = [];
+                document.querySelectorAll('.ing-row').forEach(r => {
+                    const n = r.querySelector('.ing-nama').value.trim();
+                    const b = Number(r.querySelector('.ing-biaya').value) || 0;
+                    const k = r.querySelector('.ing-ket').value.trim();
+                    if (n || b > 0) bahan.push({ nama: n || 'Bahan', biaya: b, ket: k });
+                });
+                const calc = calculateHppLive();
+                const obj = {
+                    id: editId || ('p-' + Date.now()), nama,
+                    varian: document.getElementById('hpp-varian').value.trim(),
+                    bahan, tenaga: Number(document.getElementById('hpp-tenaga').value) || 0,
+                    margin: Number(document.getElementById('hpp-margin').value) || 0,
+                    hpp: Math.round(calc.hpp),
+                    hargaShopee: Math.round(calc.s.harga), hargaTiktok: Math.round(calc.t.harga), hargaTokopedia: Math.round(calc.tk.harga)
+                };
+                if (editId) {
+                    const idx = products.findIndex(p => p.id === editId);
+                    if (idx !== -1) products[idx] = obj;
+                    logSecurityEvent('Edit Produk', nama);
+                    showToast('Produk diperbarui!');
+                } else {
+                    products.unshift(obj);
+                    logSecurityEvent('Tambah Produk', nama);
+                    showToast('Produk ditambahkan!');
+                }
+                saveData(); resetHppForm(); renderProducts();
+            };
+            if (editId) requireStepUp('Edit Produk: ' + nama, doSave);
+            else doSave();
+        }
+
+        function editProduct(id) {
+            const p = products.find(x => x.id === id);
+            if (!p) return;
+            document.getElementById('hpp-edit-id').value = p.id;
+            document.getElementById('hpp-form-title').textContent = 'Edit Produk: ' + p.nama;
+            document.getElementById('hpp-save-btn').textContent = 'Update Produk';
+            document.getElementById('hpp-nama').value = p.nama;
+            document.getElementById('hpp-varian').value = p.varian || '';
+            document.getElementById('hpp-tenaga').value = p.tenaga || 0;
+            document.getElementById('hpp-margin').value = p.margin || 40;
+            document.getElementById('ingredient-list').innerHTML = '';
+            (p.bahan || []).forEach(b => addIngredientRow(b.nama, b.biaya, b.ket));
+            calculateHppLive();
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        function deleteProduct(id) {
+            const p = products.find(x => x.id === id);
+            requireStepUp('Hapus Produk: ' + (p ? p.nama : ''), () => {
+                showConfirm('Hapus Produk', 'Produk ini akan dihapus dari katalog ARUM.', () => {
+                    products = products.filter(x => x.id !== id);
+                    saveData(); renderProducts();
+                    logSecurityEvent('Hapus Produk', p ? p.nama : id);
+                    showToast('Produk dihapus');
+                });
+            });
+        }
+
+        function renderProducts() {
+            document.getElementById('product-count').textContent = products.length + ' produk';
+            const list = document.getElementById('product-list');
+            if (!products.length) {
+                list.innerHTML = `<div class="bg-white p-6 rounded-2xl border border-zinc-200 text-center text-sm text-zinc-400">Belum ada produk.</div>`;
+                return;
+            }
+            list.innerHTML = products.map(p => `
+                <div class="bg-white p-4 rounded-2xl border border-zinc-200 shadow-sm space-y-3">
+                    <div class="flex justify-between items-start gap-2">
+                        <div>
+                            <h4 class="font-bold text-zinc-900 text-sm">${p.nama}</h4>
+                            <p class="text-[11px] text-zinc-500 mt-0.5">${p.varian || 'Tanpa varian'}</p>
+                        </div>
+                        <div class="flex gap-1">
+                            <button onclick="editProduct('${p.id}')" class="p-1.5 text-zinc-400 hover:text-zinc-900 hover:bg-zinc-100 rounded-lg"><i data-lucide="pencil" class="w-4 h-4"></i></button>
+                            <button onclick="deleteProduct('${p.id}')" class="p-1.5 text-zinc-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                        </div>
+                    </div>
+                    <div class="grid grid-cols-4 gap-2 pt-2 border-t border-zinc-100 text-[11px]">
+                        <div><span class="text-zinc-400 block">HPP</span><span class="font-bold text-zinc-800">${formatRp(p.hpp)}</span></div>
+                        <div><span class="text-orange-500 block">Shopee</span><span class="font-semibold text-zinc-800">${formatRp(p.hargaShopee)}</span></div>
+                        <div><span class="text-zinc-700 block">TikTok</span><span class="font-semibold text-zinc-800">${formatRp(p.hargaTiktok)}</span></div>
+                        <div><span class="text-emerald-600 block">Tokped</span><span class="font-semibold text-zinc-800">${formatRp(p.hargaTokopedia)}</span></div>
+                    </div>
+                </div>
+            `).join('');
+            lucide.createIcons();
+        }
+
+        // ================= TRANSAKSI =================
+        function populateProductDropdown() {
+            const sel = document.getElementById('tx-produk');
+            sel.innerHTML = products.length ? products.map(p => `<option value="${p.nama}">${p.nama}</option>`).join('') : `<option value="Produk Manual">Produk Manual</option>`;
+        }
+
+        function openTxForm(tipe) {
+            document.getElementById('tx-tipe').value = tipe;
+            const inFields = document.querySelectorAll('.tx-in-field');
+            const outFields = document.querySelectorAll('.tx-out-field');
+            const btnIn = document.getElementById('tx-btn-in');
+            const btnOut = document.getElementById('tx-btn-out');
+            if (tipe === 'pemasukan') {
+                btnIn.className = 'px-4 py-1.5 text-xs font-semibold rounded-lg bg-white text-emerald-700 shadow-sm transition';
+                btnOut.className = 'px-4 py-1.5 text-xs font-semibold rounded-lg text-zinc-500 transition';
+                inFields.forEach(e => e.classList.remove('hidden'));
+                outFields.forEach(e => e.classList.add('hidden'));
+                document.getElementById('tx-nominal-label').textContent = 'Total Harga Kotor (Rp)';
+                autoCalcTx();
+            } else {
+                btnOut.className = 'px-4 py-1.5 text-xs font-semibold rounded-lg bg-white text-rose-700 shadow-sm transition';
+                btnIn.className = 'px-4 py-1.5 text-xs font-semibold rounded-lg text-zinc-500 transition';
+                inFields.forEach(e => e.classList.add('hidden'));
+                outFields.forEach(e => e.classList.remove('hidden'));
+                document.getElementById('tx-nominal-label').textContent = 'Nominal Pengeluaran (Rp)';
+            }
+        }
+
+        function autoCalcTx() {
+            if (document.getElementById('tx-tipe').value !== 'pemasukan') return;
+            const p = products.find(x => x.nama === document.getElementById('tx-produk').value);
+            const plat = document.getElementById('tx-platform').value;
+            const qty = Number(document.getElementById('tx-qty').value) || 1;
+            if (p) {
+                let unitPrice = p.hargaShopee;
+                if (plat === 'TikTok Shop') unitPrice = p.hargaTiktok;
+                if (plat === 'Tokopedia' || plat === 'Direct WA') unitPrice = p.hargaTokopedia;
+                document.getElementById('tx-nominal').value = unitPrice * qty;
+            }
+            autoCalcPotonganOnly();
+        }
+
+        function autoCalcPotonganOnly() {
+            const plat = document.getElementById('tx-platform').value;
+            const nom = Number(document.getElementById('tx-nominal').value) || 0;
+            const feePct = Number(settings.adminFee[plat] || 0);
+            document.getElementById('tx-potongan').value = Math.round(nom * (feePct / 100));
+        }
+
+        function resetTxForm() {
+            document.getElementById('tx-edit-id').value = '';
+            document.getElementById('tx-cancel-edit').classList.add('hidden');
+            document.getElementById('tx-submit-btn').textContent = 'Simpan Transaksi';
+            document.getElementById('tx-tanggal').value = new Date().toISOString().slice(0, 10);
+            document.getElementById('tx-varian').value = '';
+            document.getElementById('tx-qty').value = 1;
+            document.getElementById('tx-catatan').value = '';
+            document.getElementById('tx-potongan').value = 0;
+            openTxForm('pemasukan');
+        }
+
+        function submitTransaction(e) {
+            e.preventDefault();
+            const editId = document.getElementById('tx-edit-id').value;
+            const tipe = document.getElementById('tx-tipe').value;
+            const doSave = () => {
+                const tx = {
+                    id: editId || ('t-' + Date.now()),
+                    tanggal: document.getElementById('tx-tanggal').value,
+                    tipe,
+                    kategori: tipe === 'pemasukan' ? 'Penjualan' : document.getElementById('tx-kategori').value,
+                    produk: tipe === 'pemasukan' ? document.getElementById('tx-produk').value : '',
+                    varian: tipe === 'pemasukan' ? document.getElementById('tx-varian').value.trim() : '',
+                    qty: tipe === 'pemasukan' ? (Number(document.getElementById('tx-qty').value) || 1) : 0,
+                    platform: tipe === 'pemasukan' ? document.getElementById('tx-platform').value : '',
+                    status: tipe === 'pemasukan' ? document.getElementById('tx-status').value : '',
+                    nominal: Number(document.getElementById('tx-nominal').value) || 0,
+                    potongan: tipe === 'pemasukan' ? (Number(document.getElementById('tx-potongan').value) || 0) : 0,
+                    catatan: document.getElementById('tx-catatan').value.trim()
+                };
+                if (editId) {
+                    const idx = transactions.findIndex(t => t.id === editId);
+                    if (idx !== -1) transactions[idx] = tx;
+                    logSecurityEvent('Edit Transaksi', `${tx.tanggal} • ${tx.tipe === 'pemasukan' ? tx.produk : tx.kategori}`);
+                    showToast('Transaksi diperbarui!');
+                } else {
+                    transactions.unshift(tx);
+                    logSecurityEvent('Tambah Transaksi', `${tx.tanggal} • ${tx.tipe === 'pemasukan' ? tx.produk : tx.kategori}`);
+                    showToast('Transaksi dicatat!');
+                }
+                saveData(); resetTxForm(); renderTransactions();
+            };
+            if (editId) requireStepUp('Edit Transaksi', doSave);
+            else doSave();
+        }
+
+        function editTransaction(id) {
+            const tx = transactions.find(t => t.id === id);
+            if (!tx) return;
+            document.getElementById('tx-edit-id').value = tx.id;
+            document.getElementById('tx-cancel-edit').classList.remove('hidden');
+            document.getElementById('tx-submit-btn').textContent = 'Update Transaksi';
+            openTxForm(tx.tipe);
+            document.getElementById('tx-tanggal').value = tx.tanggal;
+            document.getElementById('tx-nominal').value = tx.nominal;
+            document.getElementById('tx-catatan').value = tx.catatan || '';
+            if (tx.tipe === 'pemasukan') {
+                document.getElementById('tx-produk').value = tx.produk;
+                document.getElementById('tx-varian').value = tx.varian || '';
+                document.getElementById('tx-qty').value = tx.qty || 1;
+                document.getElementById('tx-platform').value = tx.platform || 'Shopee';
+                document.getElementById('tx-status').value = tx.status || 'Selesai';
+                document.getElementById('tx-potongan').value = tx.potongan || 0;
+            } else {
+                document.getElementById('tx-kategori').value = tx.kategori || 'Bahan Baku';
+            }
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+        }
+
+        function deleteTransaction(id) {
+            requireStepUp('Hapus Transaksi', () => {
+                showConfirm('Hapus Transaksi', 'Data transaksi ini akan dihapus permanen.', () => {
+                    transactions = transactions.filter(t => t.id !== id);
+                    saveData(); renderTransactions();
+                    logSecurityEvent('Hapus Transaksi', id);
+                    showToast('Transaksi dihapus');
+                });
+            });
+        }
+
+        function renderTransactions() {
+            const q = document.getElementById('tx-search').value.toLowerCase();
+            const fTipe = document.getElementById('tx-filter-tipe').value;
+            const fPlat = document.getElementById('tx-filter-platform').value;
+            const fStatus = document.getElementById('tx-filter-status').value;
+            const fMonth = document.getElementById('tx-filter-month').value;
+            const tbody = document.getElementById('tx-table-body');
+
+            const filtered = transactions.filter(tx => {
+                if (fTipe !== 'semua' && tx.tipe !== fTipe) return false;
+                if (fPlat !== 'semua' && tx.platform !== fPlat) return false;
+                if (fStatus !== 'semua' && tx.status !== fStatus) return false;
+                if (fMonth && (!tx.tanggal || !tx.tanggal.startsWith(fMonth))) return false;
+                const txt = `${tx.produk} ${tx.varian} ${tx.kategori} ${tx.platform} ${tx.catatan} ${tx.status}`.toLowerCase();
+                return txt.includes(q);
+            }).sort((a, b) => new Date(b.tanggal) - new Date(a.tanggal));
+
+            if (!filtered.length) {
+                tbody.innerHTML = `<tr><td colspan="7" class="text-center py-8 text-zinc-400">Tidak ada transaksi ditemukan.</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = filtered.map(tx => {
+                const isIn = tx.tipe === 'pemasukan';
+                const net = isIn ? (tx.nominal - (tx.potongan || 0)) : tx.nominal;
+                return `
+                    <tr class="hover:bg-zinc-50">
+                        <td class="px-4 py-3 whitespace-nowrap text-zinc-600">${tx.tanggal}</td>
+                        <td class="px-4 py-3 whitespace-nowrap"><span class="px-2 py-0.5 rounded-full text-[11px] font-semibold ${isIn ? 'bg-zinc-900 text-white' : 'bg-rose-50 text-rose-700'}">${isIn ? tx.platform : tx.kategori}</span></td>
+                        <td class="px-4 py-3">
+                            <p class="font-medium text-zinc-900">${isIn ? `${tx.produk} (${tx.qty} pcs)` : (tx.catatan || tx.kategori)}</p>
+                            <p class="text-[11px] text-zinc-400">${isIn ? (tx.varian ? 'Aroma: ' + tx.varian + (tx.catatan ? ' • ' : '') : '') + (tx.catatan || '') : ''}</p>
+                        </td>
+                        <td class="px-4 py-3 whitespace-nowrap">${isIn ? statusBadge(tx.status) : '-'}</td>
+                        <td class="px-4 py-3 text-right whitespace-nowrap text-zinc-500">${tx.potongan > 0 ? '-' + formatRp(tx.potongan) : '-'}</td>
+                        <td class="px-4 py-3 text-right whitespace-nowrap font-bold ${isIn ? 'text-emerald-600' : 'text-rose-600'}">${isIn ? '+' : '-'}${formatRp(net)}</td>
+                        <td class="px-4 py-3 text-center whitespace-nowrap">
+                            <button onclick="editTransaction('${tx.id}')" class="p-1 text-zinc-400 hover:text-zinc-900"><i data-lucide="pencil" class="w-4 h-4"></i></button>
+                            <button onclick="deleteTransaction('${tx.id}')" class="p-1 text-zinc-400 hover:text-rose-600"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
+                        </td>
+                    </tr>
+                `;
+            }).join('');
+            lucide.createIcons();
+        }
+
+        // ================= LAPORAN & EXPORT PDF =================
+        function toggleReportPeriodInputs() {
+            const type = document.getElementById('rep-type').value;
+            document.getElementById('rep-month-wrap').classList.toggle('hidden', type === 'tahunan');
+            document.getElementById('btn-export-pdf-text').textContent = type === 'tahunan' ? 'Export PDF Laporan Tahunan' : 'Export PDF Laporan Bulanan';
+        }
+
+        function getFilteredReportData() {
+            const type = document.getElementById('rep-type').value;
+            const month = document.getElementById('rep-month').value;
+            const year = document.getElementById('rep-year').value;
+            const prefix = type === 'bulanan' ? `${year}-${month}` : `${year}`;
+            const periodLabel = type === 'bulanan' ? `${MONTH_NAMES[parseInt(month, 10) - 1]} ${year}` : `Tahun ${year}`;
+
+            const filtered = transactions.filter(tx => tx.tanggal && tx.tanggal.startsWith(prefix));
+            let kotor = 0, potongan = 0, bahan = 0, ops = 0;
+            const plat = {
+                'Shopee': { qty: 0, omzet: 0, pot: 0 },
+                'TikTok Shop': { qty: 0, omzet: 0, pot: 0 },
+                'Tokopedia': { qty: 0, omzet: 0, pot: 0 },
+                'Direct WA': { qty: 0, omzet: 0, pot: 0 }
+            };
+
+            filtered.forEach(tx => {
+                if (tx.tipe === 'pemasukan') {
+                    if (tx.status === 'Batal') return;
+                    kotor += Number(tx.nominal) || 0;
+                    potongan += Number(tx.potongan) || 0;
+                    const p = plat[tx.platform] || plat['Direct WA'];
+                    p.qty += Number(tx.qty) || 0;
+                    p.omzet += Number(tx.nominal) || 0;
+                    p.pot += Number(tx.potongan) || 0;
+                } else {
+                    if (tx.kategori === 'Bahan Baku' || tx.kategori === 'Kemasan') bahan += Number(tx.nominal) || 0;
+                    else ops += Number(tx.nominal) || 0;
+                }
+            });
+
+            const bersih = kotor - potongan;
+            const totalOut = bahan + ops;
+            const laba = bersih - totalOut;
+            const margin = kotor > 0 ? ((laba / kotor) * 100).toFixed(1) : '0.0';
+            return { type, periodLabel, filtered, kotor, potongan, bersih, bahan, ops, totalOut, laba, margin, plat };
+        }
+
+        function renderLaporan() {
+            const d = getFilteredReportData();
+            document.getElementById('lap-kpi-kotor').textContent = formatRp(d.kotor);
+            document.getElementById('lap-kpi-pot').textContent = formatRp(d.potongan);
+            document.getElementById('lap-kpi-out').textContent = formatRp(d.totalOut);
+            document.getElementById('lap-kpi-laba').textContent = formatRp(d.laba);
+            document.getElementById('lap-kpi-margin').textContent = d.margin + '%';
+
+            document.getElementById('lap-kotor').textContent = formatRp(d.kotor);
+            document.getElementById('lap-potongan').textContent = '-' + formatRp(d.potongan);
+            document.getElementById('lap-bersih').textContent = formatRp(d.bersih);
+            document.getElementById('lap-bahan').textContent = '-' + formatRp(d.bahan);
+            document.getElementById('lap-ops').textContent = '-' + formatRp(d.ops);
+            document.getElementById('lap-laba').textContent = formatRp(d.laba);
+
+            document.getElementById('platform-report-body').innerHTML = Object.entries(d.plat).map(([name, p]) => `
+                <tr class="hover:bg-zinc-50">
+                    <td class="px-3 py-3 font-semibold text-zinc-800">${name}</td>
+                    <td class="px-3 py-3 text-center text-zinc-600">${p.qty} pcs</td>
+                    <td class="px-3 py-3 text-right text-zinc-700">${formatRp(p.omzet)}</td>
+                    <td class="px-3 py-3 text-right text-amber-600">${p.pot > 0 ? '-' + formatRp(p.pot) : '-'}</td>
+                    <td class="px-3 py-3 text-right font-bold text-emerald-700">${formatRp(p.omzet - p.pot)}</td>
+                </tr>
+            `).join('');
+        }
+
+        function createArumLogoDataUrl() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 240;
+            canvas.height = 240;
+            const ctx = canvas.getContext('2d');
+            const grad = ctx.createLinearGradient(0, 0, 240, 240);
+            grad.addColorStop(0, '#050505');
+            grad.addColorStop(0.55, '#232326');
+            grad.addColorStop(1, '#45454a');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, 240, 240);
+            ctx.fillStyle = '#e5e5e7';
+            ctx.font = '800 50px Inter, Arial, sans-serif';
+            ctx.textAlign = 'center';
+            ctx.textBaseline = 'middle';
+            ctx.fillText('ARUM', 120, 124);
+            return canvas.toDataURL('image/png');
+        }
+
+        function exportReportPDF() {
+            if (!window.jspdf || !window.jspdf.jsPDF) {
+                showToast('Library PDF belum dimuat, gunakan tombol Cetak.', true);
+                return;
+            }
+            const d = getFilteredReportData();
+            const { jsPDF } = window.jspdf;
+            const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+            const logoUrl = createArumLogoDataUrl();
+
+            // Kop / Header
+            doc.addImage(logoUrl, 'PNG', 14, 12, 22, 22);
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(16);
+            doc.setTextColor(24, 24, 27);
+            doc.text(`LAPORAN KEUANGAN ${d.type === 'tahunan' ? 'TAHUNAN' : 'BULANAN'} ${settings.storeName || 'ARUM'}`, 42, 19);
+            doc.setFont('helvetica', 'normal');
+            doc.setFontSize(10);
+            doc.setTextColor(82, 82, 91);
+            doc.text(`Periode: ${d.periodLabel}`, 42, 25);
+            doc.text(`Dicetak: ${new Date().toLocaleString('id-ID')}`, 42, 30);
+            doc.setDrawColor(24, 24, 27);
+            doc.setLineWidth(0.6);
+            doc.line(14, 38, 196, 38);
+
+            // Ringkasan KPI
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(11);
+            doc.setTextColor(24, 24, 27);
+            doc.text('1. Ringkasan Kinerja Keuangan (Laba Rugi)', 14, 46);
+            doc.autoTable({
+                startY: 49,
+                theme: 'grid',
+                headStyles: { fillColor: [24, 24, 27], textColor: 255, fontSize: 9 },
+                bodyStyles: { fontSize: 9 },
+                head: [['Komponen Keuangan', 'Nominal']],
+                body: [
+                    ['Total Omzet Kotor', formatRp(d.kotor)],
+                    ['(-) Total Potongan Admin Marketplace', '-' + formatRp(d.potongan)],
+                    ['Pendapatan Bersih', formatRp(d.bersih)],
+                    ['(-) Bahan Baku & Kemasan', '-' + formatRp(d.bahan)],
+                    ['(-) Operasional & Iklan Ads', '-' + formatRp(d.ops)],
+                    ['LABA BERSIH', formatRp(d.laba)],
+                    ['Margin Bersih (%)', `${d.margin}%`]
+                ]
+            });
+
+            // Performa Platform
+            let y = doc.lastAutoTable.finalY + 10;
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(11);
+            doc.text('2. Performa per Kanal Penjualan Online', 14, y);
+            doc.autoTable({
+                startY: y + 3,
+                theme: 'striped',
+                headStyles: { fillColor: [24, 24, 27], textColor: 255, fontSize: 9 },
+                bodyStyles: { fontSize: 9 },
+                head: [['Platform', 'Terjual (pcs)', 'Omzet Kotor', 'Potongan Admin', 'Pendapatan Bersih']],
+                body: Object.entries(d.plat).map(([name, p]) => [
+                    name, `${p.qty} pcs`, formatRp(p.omzet), formatRp(p.pot), formatRp(p.omzet - p.pot)
+                ])
+            });
+
+            // Detail Transaksi
+            y = doc.lastAutoTable.finalY + 10;
+            doc.setFont('helvetica', 'bold');
+            doc.setFontSize(11);
+            doc.text('3. Rekap Detail Transaksi', 14, y);
+            const rows = d.filtered.sort((a, b) => new Date(a.tanggal) - new Date(b.tanggal)).map(tx => {
+                const isIn = tx.tipe === 'pemasukan';
+                const net = isIn ? (tx.nominal - (tx.potongan || 0)) : tx.nominal;
+                return [
+                    tx.tanggal,
+                    isIn ? tx.platform : tx.kategori,
+                    isIn ? `${tx.produk} (${tx.qty} pcs)` : (tx.catatan || tx.kategori),
+                    isIn ? (tx.status || '-') : '-',
+                    (isIn ? '+' : '-') + formatRp(net)
+                ];
+            });
+            doc.autoTable({
+                startY: y + 3,
+                theme: 'grid',
+                headStyles: { fillColor: [24, 24, 27], textColor: 255, fontSize: 8 },
+                bodyStyles: { fontSize: 8 },
+                head: [['Tanggal', 'Platform/Kategori', 'Keterangan', 'Status', 'Nominal Bersih']],
+                body: rows.length ? rows : [['-', '-', 'Tidak ada transaksi pada periode ini', '-', '-']]
+            });
+
+            // Tanda tangan / Footer
+            const fy = Math.min(doc.lastAutoTable.finalY + 16, 265);
+            doc.setFont('helvetica', 'normal');
+            doc.setFontSize(9);
+            doc.setTextColor(82, 82, 91);
+            doc.text('Mengetahui,', 145, fy);
+            doc.setFont('helvetica', 'bold');
+            doc.setTextColor(24, 24, 27);
+            doc.text(`Owner ${settings.storeName || 'ARUM'}`, 145, fy + 16);
+            doc.setFont('helvetica', 'normal');
+            doc.setFontSize(8);
+            doc.setTextColor(113, 113, 122);
+            doc.text('Dokumen ini dihasilkan otomatis oleh Sistem Keuangan ARUM.', 14, 287);
+
+            const fileName = `Laporan-${d.type === 'tahunan' ? 'Tahunan' : 'Bulanan'}-ARUM-${d.periodLabel.replace(/\s+/g, '-')}.pdf`;
+            doc.save(fileName);
+            logSecurityEvent('Export PDF', fileName);
+            showToast('PDF berhasil diunduh!');
+        }
+
+        // ================= PENGATURAN =================
+        function renderSettings() {
+            document.getElementById('set-store-name').value = settings.storeName || 'ARUM';
+            document.getElementById('set-shopee').value = settings.adminFee['Shopee'];
+            document.getElementById('set-tiktok').value = settings.adminFee['TikTok Shop'];
+            document.getElementById('set-tokopedia').value = settings.adminFee['Tokopedia'];
+            document.getElementById('set-wa').value = settings.adminFee['Direct WA'];
+            document.getElementById('set-autolock').checked = settings.autoLock !== false;
+
+            const cfg = JSON.parse(localStorage.getItem(KEY_EMAILJS)) || {};
+            document.getElementById('ejs-service').value = cfg.serviceId || '';
+            document.getElementById('ejs-template').value = cfg.templateId || '';
+            document.getElementById('ejs-pubkey').value = cfg.publicKey || '';
+            renderAuditLogs();
+        }
+
+        function saveSettings() {
+            requireStepUp('Ubah Pengaturan Toko & Admin', () => {
+                settings.storeName = document.getElementById('set-store-name').value.trim() || 'ARUM';
+                settings.adminFee['Shopee'] = Number(document.getElementById('set-shopee').value) || 0;
+                settings.adminFee['TikTok Shop'] = Number(document.getElementById('set-tiktok').value) || 0;
+                settings.adminFee['Tokopedia'] = Number(document.getElementById('set-tokopedia').value) || 0;
+                settings.adminFee['Direct WA'] = Number(document.getElementById('set-wa').value) || 0;
+                saveData(); applyStoreBranding();
+                logSecurityEvent('Ubah Pengaturan', 'Biaya admin & identitas toko diperbarui');
+                showToast('Pengaturan toko disimpan!');
+            });
+        }
+
+        function toggleAutoLockSetting() {
+            settings.autoLock = document.getElementById('set-autolock').checked;
+            saveData();
+            resetAutoLockTimer();
+            showToast(settings.autoLock ? 'Auto-Lock 10 menit aktif' : 'Auto-Lock dinonaktifkan');
+        }
+
+        function saveEmailJsConfig() {
+            const cfg = {
+                serviceId: document.getElementById('ejs-service').value.trim(),
+                templateId: document.getElementById('ejs-template').value.trim(),
+                publicKey: document.getElementById('ejs-pubkey').value.trim()
+            };
+            localStorage.setItem(KEY_EMAILJS, JSON.stringify(cfg));
+            logSecurityEvent('Simpan Konfigurasi EmailJS', cfg.serviceId ? 'Aktif' : 'Dikosongkan');
+            showToast('Konfigurasi EmailJS disimpan!');
+        }
+
+        function exportAllCSV() {
+            const headers = ['Tanggal','Tipe','Platform/Kategori','Produk','Varian','Qty','Status','Nominal Kotor','Potongan','Nominal Bersih','Catatan'];
+            const rows = transactions.map(tx => {
+                const net = tx.tipe === 'pemasukan' ? (tx.nominal - (tx.potongan || 0)) : tx.nominal;
+                return [
+                    tx.tanggal, tx.tipe, tx.tipe === 'pemasukan' ? tx.platform : tx.kategori,
+                    `"${tx.produk || ''}"`, `"${tx.varian || ''}"`, tx.qty || 0, tx.status || '-',
+                    tx.nominal, tx.potongan || 0, net, `"${(tx.catatan || '').replace(/"/g, '""')}"`
+                ].join(',');
+            });
+            const blob = new Blob([[headers.join(','), ...rows].join('\n')], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url; a.download = `ARUM-keuangan-${new Date().toISOString().slice(0, 10)}.csv`; a.click();
+            URL.revokeObjectURL(url);
+            logSecurityEvent('Export CSV', 'Semua transaksi');
+            showToast('File CSV berhasil diunduh!');
+        }
+
+        function askResetData() {
+            requireStepUp('Reset Data Contoh ARUM', () => {
+                showConfirm('Reset Data ARUM', 'Semua data transaksi & produk akan dikembalikan ke data contoh awal.', () => {
+                    localStorage.removeItem(KEY_SETTINGS);
+                    localStorage.removeItem(KEY_PRODUCTS);
+                    localStorage.removeItem(KEY_TX);
+                    loadData(); applyStoreBranding(); switchTab('dashboard');
+                    logSecurityEvent('Reset Data Contoh', 'Dikembalikan ke data bawaan');
+                    showToast('Data contoh ARUM dipulihkan!');
+                });
+            });
+        }
+
+        // ================= INIT =================
+        function initAppView() {
+            document.getElementById('login-screen').classList.add('hidden');
+            document.getElementById('app-shell').classList.remove('hidden');
+            loadData();
+            applyStoreBranding();
+            resetTxForm();
+            resetHppForm();
+            renderDashboard();
+            resetAutoLockTimer();
+            lucide.createIcons();
+        }
+
+        window.onload = async () => {
+            await ensureDefaultPasswordHash();
+            lucide.createIcons();
+            checkLockoutUI();
+            if (isAuthenticated()) initAppView();
+            else {
+                document.getElementById('login-screen').classList.remove('hidden');
+                document.getElementById('app-shell').classList.add('hidden');
+            }
+        };
+    </script>
+</body>
+</html>
